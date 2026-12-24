@@ -1,8 +1,10 @@
 package org.dabula.vpn.ui
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.Intent
 import android.os.Bundle
-import android.view.LayoutInflater
+import android.view.MenuItem
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebResourceError
@@ -11,17 +13,20 @@ import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
-import androidx.fragment.app.Fragment
+import android.widget.Toast
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.chip.Chip
-import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.dabula.vpn.R
-import org.dabula.vpn.data.ProfileStore
-import org.dabula.vpn.databinding.FragmentLoopbackWebBinding
+import org.dabula.vpn.databinding.ActivityWebToolBinding
 import org.dabula.vpn.model.MultiNodeStatus
 import org.dabula.vpn.model.NetworkRuntimeStatus
 import org.dabula.vpn.model.NodeStatusSnapshot
@@ -30,41 +35,108 @@ import org.dabula.vpn.vpn.LoopbackUrlValidator
 import org.dabula.vpn.vpn.VpnStateBus
 import java.io.ByteArrayInputStream
 
-abstract class LoopbackWebFragment : Fragment() {
+class WebToolActivity : AppCompatActivity() {
 
-    private var _binding: FragmentLoopbackWebBinding? = null
-    private val binding get() = _binding!!
+    private lateinit var binding: ActivityWebToolBinding
+    private lateinit var mode: String
 
-    private lateinit var store: ProfileStore
     private var lastLoadedUrl: String? = null
+    private var currentTargetUrl: String? = null
     private var wasRunning: Boolean = false
+    private var hasMainFrameError: Boolean = false
     private var mainFrameRetryCount: Int = 0
     private var pendingRetryRunnable: Runnable? = null
 
     private var renderedSwitcherItems: List<Pair<String, String>>? = null
     private var ignoreChipChange: Boolean = false
 
-    protected abstract fun selectUrl(state: VpnRuntimeState): String
+    override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge()
+        super.onCreate(savedInstanceState)
+        binding = ActivityWebToolBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+        applyWindowInsets()
 
-    protected abstract fun selectNetworkUrl(
-        network: NetworkRuntimeStatus?,
-        state: VpnRuntimeState
-    ): String
+        mode = intent.getStringExtra(EXTRA_MODE)?.takeIf { it == MODE_MAP } ?: MODE_PANEL
 
-    override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
-        savedInstanceState: Bundle?
-    ): View {
-        _binding = FragmentLoopbackWebBinding.inflate(inflater, container, false)
-        return binding.root
+        setupToolbar()
+        setupWebView()
+        setupBackNavigation()
+
+        binding.retryButton.setOnClickListener {
+            retryOrReload()
+        }
+
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                combine(
+                    VpnStateBus.state,
+                    VpnStateBus.multiNodeStatus,
+                    VpnStateBus.selectedNetworkId
+                ) { state, multiNodeStatus, selectedId ->
+                    Triple(state, multiNodeStatus, selectedId)
+                }.collect { (state, multiNodeStatus, selectedId) ->
+                    renderState(state, multiNodeStatus, selectedId)
+                }
+            }
+        }
+    }
+
+    override fun onDestroy() {
+        cancelPendingRetry()
+        binding.webView.stopLoading()
+        (binding.webView.parent as? ViewGroup)?.removeView(binding.webView)
+        binding.webView.destroy()
+        super.onDestroy()
+    }
+
+    private fun applyWindowInsets() {
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { v, windowInsets ->
+            val bars = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            val ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime())
+            v.setPadding(bars.left, bars.top, bars.right, maxOf(bars.bottom, ime.bottom))
+            windowInsets
+        }
+    }
+
+    private fun setupToolbar() {
+        binding.webToolToolbar.setTitle(
+            if (mode == MODE_MAP) R.string.more_map_title else R.string.more_web_panel_title
+        )
+        binding.webToolToolbar.setNavigationOnClickListener { finish() }
+        binding.webToolToolbar.menu.add(0, MENU_ID_REFRESH, 0, R.string.retry).apply {
+            setIcon(R.drawable.ic_refresh)
+            setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+        }
+        binding.webToolToolbar.setOnMenuItemClickListener { item ->
+            if (item.itemId == MENU_ID_REFRESH) {
+                retryOrReload()
+                true
+            } else {
+                false
+            }
+        }
+    }
+
+    private fun setupBackNavigation() {
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    if (binding.webView.visibility == View.VISIBLE && binding.webView.canGoBack()) {
+                        binding.webView.goBack()
+                    } else {
+                        finish()
+                    }
+                }
+            }
+        )
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    override fun onViewCreated(view: View, savedInstanceState: Bundle?) {
-        super.onViewCreated(view, savedInstanceState)
-        store = ProfileStore.getInstance(requireContext())
-
+    private fun setupWebView() {
         binding.webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -88,7 +160,11 @@ abstract class LoopbackWebFragment : Fragment() {
                 if (LoopbackUrlValidator.isAllowedUrl(target, VpnStateBus.allowedLoopbackPorts())) {
                     return false
                 }
-                Snackbar.make(binding.root, R.string.blocked_external_url, Snackbar.LENGTH_SHORT).show()
+                Toast.makeText(
+                    this@WebToolActivity,
+                    R.string.blocked_external_url,
+                    Toast.LENGTH_SHORT
+                ).show()
                 return true
             }
 
@@ -120,7 +196,7 @@ abstract class LoopbackWebFragment : Fragment() {
                 error: WebResourceError?
             ) {
                 super.onReceivedError(view, request, error)
-                if (request?.isForMainFrame != true || _binding == null) return
+                if (request?.isForMainFrame != true || isFinishing || isDestroyed) return
                 val target = request.url?.toString()
                 val allowedPorts = VpnStateBus.allowedLoopbackPorts()
                 if (!VpnStateBus.state.value.running ||
@@ -132,78 +208,50 @@ abstract class LoopbackWebFragment : Fragment() {
                     mainFrameRetryCount++
                     cancelPendingRetry()
                     val retryTask = Runnable {
-                        val b = _binding ?: return@Runnable
+                        if (isFinishing || isDestroyed) return@Runnable
                         if (VpnStateBus.state.value.running &&
                             LoopbackUrlValidator.isAllowedUrl(
                                 target,
                                 VpnStateBus.allowedLoopbackPorts()
                             )
                         ) {
-                            b.webView.loadUrl(target!!)
+                            binding.webView.loadUrl(target!!)
                         }
                     }
                     pendingRetryRunnable = retryTask
                     binding.webView.postDelayed(retryTask, AUTO_RETRY_DELAY_MS)
                 } else {
-                    Snackbar.make(binding.root, R.string.webview_load_failed, Snackbar.LENGTH_LONG)
-                        .setAction(R.string.retry) {
-                            val b = _binding ?: return@setAction
-                            if (VpnStateBus.state.value.running &&
-                                LoopbackUrlValidator.isAllowedUrl(
-                                    target,
-                                    VpnStateBus.allowedLoopbackPorts()
-                                )
-                            ) {
-                                b.webView.loadUrl(target!!)
-                            }
-                        }
-                        .show()
+                    hasMainFrameError = true
+                    binding.webView.visibility = View.GONE
+                    binding.placeholderContainer.visibility = View.GONE
+                    binding.errorContainer.visibility = View.VISIBLE
                 }
             }
         }
-
-        binding.placeholderCtaButton.setOnClickListener {
-            val activity = activity as? MainActivity ?: return@setOnClickListener
-            if (store.hasProfile()) {
-                activity.startVpnFromUi()
-            } else {
-                activity.openQrScanner()
-            }
-        }
-
-        viewLifecycleOwner.lifecycleScope.launch {
-            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                combine(
-                    VpnStateBus.state,
-                    VpnStateBus.multiNodeStatus,
-                    VpnStateBus.selectedNetworkId
-                ) { state, multiNodeStatus, selectedId ->
-                    Triple(state, multiNodeStatus, selectedId)
-                }.collect { (state, multiNodeStatus, selectedId) ->
-                    renderState(state, multiNodeStatus, selectedId)
-                }
-            }
-        }
-    }
-
-    override fun onDestroyView() {
-        cancelPendingRetry()
-        binding.webView.stopLoading()
-        (binding.webView.parent as? ViewGroup)?.removeView(binding.webView)
-        binding.webView.destroy()
-        renderedSwitcherItems = null
-        _binding = null
-        lastLoadedUrl = null
-        wasRunning = false
-        mainFrameRetryCount = 0
-        super.onDestroyView()
     }
 
     private fun cancelPendingRetry() {
         pendingRetryRunnable?.let { runnable ->
-            _binding?.webView?.removeCallbacks(runnable)
+            binding.webView.removeCallbacks(runnable)
         }
         pendingRetryRunnable = null
+    }
+
+    private fun retryOrReload() {
+        val target = currentTargetUrl
+        val running = VpnStateBus.state.value.running
+        val allowedPorts = VpnStateBus.allowedLoopbackPorts()
+        if (!running || !LoopbackUrlValidator.isAllowedUrl(target, allowedPorts)) {
+            return
+        }
+        cancelPendingRetry()
+        mainFrameRetryCount = 0
+        hasMainFrameError = false
+        binding.errorContainer.visibility = View.GONE
+        binding.placeholderContainer.visibility = View.GONE
+        binding.webView.visibility = View.VISIBLE
+        lastLoadedUrl = target
+        binding.webView.loadUrl(target!!)
     }
 
     private fun renderNetworkSwitcher(
@@ -211,13 +259,7 @@ abstract class LoopbackWebFragment : Fragment() {
         selectedId: String?
     ): String? {
         val runtimeNetworks = multiNodeStatus?.networks.orEmpty()
-        val items: List<Pair<String, String>> = if (runtimeNetworks.isNotEmpty()) {
-            runtimeNetworks.map { net -> net.id to net.name.ifBlank { net.id } }
-        } else {
-            store.loadNetworks()
-                .filter { it.enabled }
-                .map { net -> net.id to net.name.ifBlank { net.certName.ifBlank { net.id } } }
-        }
+        val items = runtimeNetworks.map { net -> net.id to net.name.ifBlank { net.id } }
 
         if (items.size <= 1) {
             binding.networkSwitcherBar.visibility = View.GONE
@@ -228,7 +270,6 @@ abstract class LoopbackWebFragment : Fragment() {
         binding.networkSwitcherBar.visibility = View.VISIBLE
         val effectiveSelectedId = selectedId?.takeIf { id -> items.any { it.first == id } }
             ?: multiNodeStatus?.defaultOrPrimaryNetwork()?.id?.takeIf { id -> items.any { it.first == id } }
-            ?: store.getDefaultNetworkId()?.takeIf { id -> items.any { it.first == id } }
             ?: items.first().first
 
         if (renderedSwitcherItems != items) {
@@ -239,7 +280,7 @@ abstract class LoopbackWebFragment : Fragment() {
 
             for ((id, name) in items) {
                 val chip = Chip(
-                    requireContext(),
+                    this,
                     null,
                     com.google.android.material.R.attr.chipStyle
                 ).apply {
@@ -279,6 +320,19 @@ abstract class LoopbackWebFragment : Fragment() {
         return effectiveSelectedId
     }
 
+    private fun selectTargetUrl(
+        network: NetworkRuntimeStatus?,
+        state: VpnRuntimeState
+    ): String {
+        return if (mode == MODE_MAP) {
+            network?.mapUrl()
+                ?: state.mapUrl.ifBlank { NodeStatusSnapshot.DEFAULT_MAP_URL }
+        } else {
+            network?.panelUrl()
+                ?: state.panelUrl.ifBlank { NodeStatusSnapshot.DEFAULT_PANEL_URL }
+        }
+    }
+
     private fun renderState(
         state: VpnRuntimeState,
         multiNodeStatus: MultiNodeStatus?,
@@ -287,17 +341,23 @@ abstract class LoopbackWebFragment : Fragment() {
         val activeNetworkId = renderNetworkSwitcher(multiNodeStatus, selectedId)
         val activeNetwork = multiNodeStatus?.findNetwork(activeNetworkId)
             ?: multiNodeStatus?.defaultOrPrimaryNetwork()
-        val targetUrl = selectNetworkUrl(activeNetwork, state)
+        val targetUrl = selectTargetUrl(activeNetwork, state)
+        currentTargetUrl = targetUrl
         val allowedPorts = VpnStateBus.allowedLoopbackPorts()
 
         if (state.running && LoopbackUrlValidator.isAllowedUrl(targetUrl, allowedPorts)) {
             binding.placeholderContainer.visibility = View.GONE
-            binding.webView.visibility = View.VISIBLE
             if (!wasRunning || lastLoadedUrl != targetUrl) {
                 cancelPendingRetry()
                 mainFrameRetryCount = 0
+                hasMainFrameError = false
+                binding.errorContainer.visibility = View.GONE
+                binding.webView.visibility = View.VISIBLE
                 lastLoadedUrl = targetUrl
                 binding.webView.loadUrl(targetUrl)
+            } else if (!hasMainFrameError) {
+                binding.errorContainer.visibility = View.GONE
+                binding.webView.visibility = View.VISIBLE
             }
             wasRunning = true
             return
@@ -305,6 +365,7 @@ abstract class LoopbackWebFragment : Fragment() {
 
         cancelPendingRetry()
         mainFrameRetryCount = 0
+        hasMainFrameError = false
         if (wasRunning || lastLoadedUrl != null) {
             binding.webView.stopLoading()
             binding.webView.loadUrl("about:blank")
@@ -312,45 +373,19 @@ abstract class LoopbackWebFragment : Fragment() {
         }
         wasRunning = false
         binding.webView.visibility = View.GONE
+        binding.errorContainer.visibility = View.GONE
         binding.placeholderContainer.visibility = View.VISIBLE
-        if (store.hasProfile()) {
-            binding.placeholderTitle.setText(R.string.placeholder_disconnected_title)
-            binding.placeholderBody.setText(R.string.placeholder_disconnected_body)
-            binding.placeholderCtaButton.setText(R.string.connect)
-            binding.placeholderCtaButton.isEnabled = !state.connecting
-        } else {
-            binding.placeholderTitle.setText(R.string.placeholder_no_profile_title)
-            binding.placeholderBody.setText(R.string.placeholder_no_profile_body)
-            binding.placeholderCtaButton.setText(R.string.scan_qr)
-            binding.placeholderCtaButton.isEnabled = true
-        }
     }
 
     companion object {
+        const val EXTRA_MODE = "extra_mode"
+        const val MODE_MAP = "map"
+        const val MODE_PANEL = "panel"
+        private const val MENU_ID_REFRESH = 1
         private const val AUTO_RETRY_DELAY_MS = 400L
-    }
-}
 
-class VpnWebFragment : LoopbackWebFragment() {
-    override fun selectUrl(state: VpnRuntimeState): String = state.panelUrl
-
-    override fun selectNetworkUrl(
-        network: NetworkRuntimeStatus?,
-        state: VpnRuntimeState
-    ): String {
-        return network?.panelUrl()
-            ?: state.panelUrl.ifBlank { NodeStatusSnapshot.DEFAULT_PANEL_URL }
-    }
-}
-
-class MapWebFragment : LoopbackWebFragment() {
-    override fun selectUrl(state: VpnRuntimeState): String = state.mapUrl
-
-    override fun selectNetworkUrl(
-        network: NetworkRuntimeStatus?,
-        state: VpnRuntimeState
-    ): String {
-        return network?.mapUrl()
-            ?: state.mapUrl.ifBlank { NodeStatusSnapshot.DEFAULT_MAP_URL }
+        fun createIntent(context: Context, mode: String): Intent {
+            return Intent(context, WebToolActivity::class.java).putExtra(EXTRA_MODE, mode)
+        }
     }
 }

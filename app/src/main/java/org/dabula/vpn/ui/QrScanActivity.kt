@@ -3,9 +3,11 @@ package org.dabula.vpn.ui
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.ClipboardManager
+import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
@@ -17,8 +19,12 @@ import android.view.View
 import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.activity.SystemBarStyle
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.camera.core.Camera
 import androidx.camera.core.CameraSelector
 import androidx.camera.core.FocusMeteringAction
@@ -41,6 +47,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.dabula.vpn.R
 import org.dabula.vpn.core.mobile.Mobile
+import org.dabula.vpn.data.MultiNetworkStorage
 import org.dabula.vpn.data.ProfileStore
 import org.dabula.vpn.databinding.ActivityQrScanBinding
 import org.dabula.vpn.databinding.DialogNetworkNameBinding
@@ -119,10 +126,15 @@ class QrScanActivity : AppCompatActivity() {
         }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        enableEdgeToEdge(
+            statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
+            navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT)
+        )
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         binding = ActivityQrScanBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        applyWindowInsets()
 
         store = ProfileStore.getInstance(this)
 
@@ -161,6 +173,41 @@ class QrScanActivity : AppCompatActivity() {
         cameraProvider = null
         analysisExecutor.shutdownNow()
         super.onDestroy()
+    }
+
+    private fun applyWindowInsets() {
+        val toolbarLeft = binding.qrToolbar.paddingLeft
+        val toolbarTop = binding.qrToolbar.paddingTop
+        val toolbarRight = binding.qrToolbar.paddingRight
+        val toolbarBottom = binding.qrToolbar.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(binding.qrToolbar) { v, windowInsets ->
+            val insets = windowInsets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout()
+            )
+            v.setPadding(
+                toolbarLeft + insets.left,
+                toolbarTop + insets.top,
+                toolbarRight + insets.right,
+                toolbarBottom
+            )
+            windowInsets
+        }
+
+        val overlayLeft = binding.qrBottomOverlay.paddingLeft
+        val overlayTop = binding.qrBottomOverlay.paddingTop
+        val overlayRight = binding.qrBottomOverlay.paddingRight
+        val overlayBottom = binding.qrBottomOverlay.paddingBottom
+        ViewCompat.setOnApplyWindowInsetsListener(binding.qrBottomOverlay) { v, windowInsets ->
+            val bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val cutout = windowInsets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            v.setPadding(
+                overlayLeft + maxOf(bars.left, cutout.left),
+                overlayTop,
+                overlayRight + maxOf(bars.right, cutout.right),
+                overlayBottom + bars.bottom
+            )
+            windowInsets
+        }
     }
 
     private fun startCamera() {
@@ -569,22 +616,30 @@ class QrScanActivity : AppCompatActivity() {
 
     private fun handleScannedPayload(rawQr: String) {
         val cleanedQr = rawQr.trim()
-        val addNetworkMode = intent.getBooleanExtra(EXTRA_ADD_NETWORK, false)
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val summaryJson = Mobile.inspectQR(cleanedQr)
                     val summary = ProfileSummary.fromJson(summaryJson)
-                    Pair(summaryJson, summary)
+                    val existingMatch = store.findMatchingNetwork(cleanedQr, summary)
+                    val hasExistingNetworks = store.loadNetworks().isNotEmpty()
+                    Triple(summary, existingMatch, hasExistingNetworks)
                 }
             }
 
-            result.onSuccess { (summaryJson, summary) ->
+            result.onSuccess { (summary, existingMatch, hasExistingNetworks) ->
                 lastRejectedPayload = null
-                if (addNetworkMode) {
-                    promptAndSaveNewNetwork(cleanedQr, summary)
-                } else {
-                    saveScannedProfile(cleanedQr, summaryJson, summary)
+                if (isFinishing || isDestroyed) return@onSuccess
+                when {
+                    existingMatch != null -> {
+                        promptReplaceExistingNetwork(cleanedQr, summary, existingMatch)
+                    }
+                    !hasExistingNetworks -> {
+                        saveFirstNetworkDirectly(cleanedQr, summary)
+                    }
+                    else -> {
+                        promptAndSaveNewNetwork(cleanedQr, summary)
+                    }
                 }
             }.onFailure { err ->
                 lastRejectedPayload = cleanedQr
@@ -603,34 +658,89 @@ class QrScanActivity : AppCompatActivity() {
         }
     }
 
-    private fun saveScannedProfile(
+    private fun promptReplaceExistingNetwork(
         cleanedQr: String,
-        summaryJson: String,
-        summary: ProfileSummary
+        summary: ProfileSummary,
+        existingMatch: StoredNetworkProfile
     ) {
+        val displayName = existingMatch.name.ifBlank { existingMatch.certName.ifBlank { existingMatch.id } }
+        val newIp = summary.vpnIp.trim()
+        val oldIp = existingMatch.vpnIp.trim()
+        val message = buildString {
+            append(getString(R.string.qr_replace_message, displayName))
+            if (newIp.isNotEmpty() && oldIp.isNotEmpty() && newIp != oldIp) {
+                append(getString(R.string.qr_replace_ip_change, oldIp, newIp))
+            }
+        }
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.qr_replace_title)
+            .setMessage(message)
+            .setCancelable(true)
+            .setOnCancelListener {
+                lastRejectedPayload = cleanedQr
+                lastRejectedAtMs = System.currentTimeMillis()
+                isProcessing.set(false)
+            }
+            .setPositiveButton(getString(R.string.qr_replace_positive, displayName)) { _, _ ->
+                lifecycleScope.launch {
+                    val replacedResult = withContext(Dispatchers.IO) {
+                        runCatching {
+                            store.replaceNetworkQr(existingMatch.id, cleanedQr, summary)
+                        }
+                    }
+                    replacedResult.onSuccess { replaced ->
+                        val resolvedName = replaced?.name?.ifBlank { displayName } ?: displayName
+                        val needsRestart = replaced?.enabled ?: existingMatch.enabled
+                        val resultIntent = Intent().apply {
+                            putExtra(EXTRA_RESULT_REPLACED_NAME, resolvedName)
+                            putExtra(EXTRA_RESULT_NEEDS_RESTART, needsRestart)
+                        }
+                        setResult(RESULT_OK, resultIntent)
+                        finish()
+                    }.onFailure { err ->
+                        Snackbar.make(
+                            binding.root,
+                            getString(R.string.qr_invalid, err.message ?: "unknown"),
+                            Snackbar.LENGTH_LONG
+                        ).show()
+                        isProcessing.set(false)
+                    }
+                }
+            }
+            .setNeutralButton(R.string.qr_replace_add_new) { _, _ ->
+                promptAndSaveNewNetwork(cleanedQr, summary)
+            }
+            .setNegativeButton(R.string.cancel) { _, _ ->
+                lastRejectedPayload = cleanedQr
+                lastRejectedAtMs = System.currentTimeMillis()
+                isProcessing.set(false)
+            }
+            .show()
+    }
+
+    private fun saveFirstNetworkDirectly(cleanedQr: String, summary: ProfileSummary) {
         lifecycleScope.launch {
             val savedResult = withContext(Dispatchers.IO) {
                 runCatching {
                     val existingNetworks = store.loadNetworks()
-                    if (existingNetworks.isEmpty()) {
-                        val nextId = NetworkIdGenerator.nextId(emptyList())
-                        val certName = summary.name.trim()
-                        store.addOrUpdateNetwork(
-                            StoredNetworkProfile(
-                                id = nextId,
-                                name = certName.ifBlank { nextId },
-                                qr = cleanedQr,
-                                enabled = true,
-                                vpnIp = summary.vpnIp.trim(),
-                                certName = certName,
-                                expiresAtEpochSec = summary.notAfter,
-                                addedAtEpochMs = System.currentTimeMillis()
-                            )
+                    val nextId = NetworkIdGenerator.nextId(existingNetworks.map { it.id })
+                    val certName = summary.name.trim()
+                    val cachedExits = MultiNetworkStorage.normalizeCachedExits(summary.exits)
+                    val profile = store.addOrUpdateNetwork(
+                        StoredNetworkProfile(
+                            id = nextId,
+                            name = certName.ifBlank { nextId },
+                            qr = cleanedQr,
+                            enabled = true,
+                            vpnIp = summary.vpnIp.trim(),
+                            certName = certName,
+                            expiresAtEpochSec = summary.notAfter,
+                            addedAtEpochMs = System.currentTimeMillis(),
+                            cachedExits = cachedExits
                         )
-                    } else {
-                        store.saveProfile(cleanedQr, summaryJson)
-                    }
-                    summary.name.ifBlank { summary.vpnIp }
+                    )
+                    profile.name.ifBlank { profile.vpnIp }
                 }
             }
             savedResult.onSuccess { displayName ->
@@ -639,7 +749,10 @@ class QrScanActivity : AppCompatActivity() {
                     getString(R.string.qr_saved, displayName),
                     Toast.LENGTH_SHORT
                 ).show()
-                setResult(RESULT_OK)
+                setResult(
+                    RESULT_OK,
+                    Intent().putExtra(EXTRA_RESULT_NEEDS_RESTART, true)
+                )
                 finish()
             }.onFailure { err ->
                 Snackbar.make(
@@ -657,6 +770,7 @@ class QrScanActivity : AppCompatActivity() {
         val generatedId = NetworkIdGenerator.nextId(existingIds)
         val certName = summary.name.trim()
         val defaultName = certName.ifBlank { generatedId }
+        val cachedExits = MultiNetworkStorage.normalizeCachedExits(summary.exits)
 
         val nameBinding = DialogNetworkNameBinding.inflate(layoutInflater)
         nameBinding.networkNameInput.setText(defaultName)
@@ -665,8 +779,15 @@ class QrScanActivity : AppCompatActivity() {
         MaterialAlertDialogBuilder(this)
             .setTitle(R.string.network_add_name_title)
             .setView(nameBinding.root)
-            .setCancelable(false)
+            .setCancelable(true)
+            .setOnCancelListener {
+                lastRejectedPayload = cleanedQr
+                lastRejectedAtMs = System.currentTimeMillis()
+                isProcessing.set(false)
+            }
             .setNegativeButton(R.string.cancel) { _, _ ->
+                lastRejectedPayload = cleanedQr
+                lastRejectedAtMs = System.currentTimeMillis()
                 isProcessing.set(false)
             }
             .setPositiveButton(R.string.save) { _, _ ->
@@ -690,7 +811,8 @@ class QrScanActivity : AppCompatActivity() {
                                     vpnIp = summary.vpnIp.trim(),
                                     certName = certName,
                                     expiresAtEpochSec = summary.notAfter,
-                                    addedAtEpochMs = System.currentTimeMillis()
+                                    addedAtEpochMs = System.currentTimeMillis(),
+                                    cachedExits = cachedExits
                                 )
                             )
                             profile to shouldEnable
@@ -712,7 +834,10 @@ class QrScanActivity : AppCompatActivity() {
                             toastMsg,
                             if (enabled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
                         ).show()
-                        setResult(RESULT_OK)
+                        setResult(
+                            RESULT_OK,
+                            Intent().putExtra(EXTRA_RESULT_NEEDS_RESTART, enabled)
+                        )
                         finish()
                     }.onFailure { err ->
                         Snackbar.make(
@@ -729,6 +854,8 @@ class QrScanActivity : AppCompatActivity() {
 
     companion object {
         const val EXTRA_ADD_NETWORK = "extra_add_network"
+        const val EXTRA_RESULT_REPLACED_NAME = "extra_result_replaced_name"
+        const val EXTRA_RESULT_NEEDS_RESTART = "extra_result_needs_restart"
         private const val INVALID_SNACKBAR_COOLDOWN_MS = 2000L
         private const val INVALID_PAYLOAD_THROTTLE_MS = 2000L
         private const val AUTO_FOCUS_INTERVAL_MS = 3000L

@@ -1,12 +1,12 @@
 package org.dabula.vpn.ui
 
 import android.content.pm.PackageManager
+import android.content.res.ColorStateList
 import android.graphics.drawable.Drawable
-import android.os.Build
 import android.util.LruCache
 import android.view.LayoutInflater
-import android.view.View
 import android.view.ViewGroup
+import androidx.core.content.ContextCompat
 import androidx.recyclerview.widget.DiffUtil
 import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
@@ -19,21 +19,16 @@ import org.dabula.vpn.R
 import org.dabula.vpn.databinding.ItemAppEntryBinding
 import org.dabula.vpn.model.AppEntry
 import org.dabula.vpn.model.AppNetworkRoute
-import org.dabula.vpn.model.SplitMode
-import org.dabula.vpn.vpn.SplitTunnelConfig
 
 class AppsAdapter(
     private val packageManager: PackageManager,
-    private val ownPackage: String,
     private val coroutineScope: CoroutineScope,
-    private val onToggleSplit: (AppEntry, Boolean) -> Unit,
-    private val onEditExits: (AppEntry) -> Unit
+    private val onRowClick: (AppEntry) -> Unit
 ) : ListAdapter<AppsAdapter.RowItem, AppsAdapter.ViewHolder>(DiffCallback) {
 
     data class RowItem(
         val app: AppEntry,
-        val splitMode: SplitMode,
-        val splitSelected: Boolean,
+        val routingKind: AppRoutingKind,
         val route: AppNetworkRoute,
         val networkNamesById: Map<String, String>,
         val exitNamesByIp: Map<String, String>
@@ -100,47 +95,61 @@ class AppsAdapter(
                 }
             }
 
-            val showCheckbox = item.splitMode != SplitMode.ALL
-            binding.appSplitCheckbox.visibility = if (showCheckbox) View.VISIBLE else View.GONE
-            binding.appSplitCheckbox.setOnCheckedChangeListener(null)
-            binding.appSplitCheckbox.isChecked = item.splitSelected
-            binding.appSplitCheckbox.isEnabled = pkg != ownPackage
-            binding.appSplitCheckbox.setOnCheckedChangeListener { _, checked ->
-                onToggleSplit(item.app, checked)
+            val (pillText, bgRes, fgRes) = when (item.routingKind) {
+                AppRoutingKind.DEFAULT_VPN -> Triple(
+                    ctx.getString(R.string.apps_badge_vpn),
+                    R.color.dabula_badge_default_bg,
+                    R.color.dabula_badge_default_fg
+                )
+
+                AppRoutingKind.DIRECT -> Triple(
+                    ctx.getString(R.string.apps_badge_direct),
+                    R.color.dabula_badge_direct_bg,
+                    R.color.dabula_badge_direct_fg
+                )
+
+                AppRoutingKind.CUSTOM -> {
+                    val summary = formatCustomSummary(ctx, item)
+                    Triple(
+                        summary,
+                        R.color.dabula_badge_custom_bg,
+                        R.color.dabula_badge_custom_fg
+                    )
+                }
             }
 
-            val routed = SplitTunnelConfig.isPackageRoutedThroughVpn(
-                packageName = pkg,
-                mode = item.splitMode,
-                selectedPackages = if (item.splitSelected) setOf(pkg) else emptySet(),
-                ownPackage = ownPackage
-            )
+            binding.appStatusPill.text = pillText
+            binding.appStatusPill.backgroundTintList =
+                ColorStateList.valueOf(ContextCompat.getColor(ctx, bgRes))
+            binding.appStatusPill.setTextColor(ContextCompat.getColor(ctx, fgRes))
 
-            val supportsPerAppExits = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
-            binding.appExitsButton.isEnabled = routed && supportsPerAppExits
-            binding.appExitsButton.visibility = if (routed) View.VISIBLE else View.GONE
+            binding.root.setOnClickListener {
+                onRowClick(item.app)
+            }
+        }
 
-            binding.appExitSummary.text = if (!routed) {
-                ctx.getString(R.string.app_route_direct_bypass)
+        private fun formatCustomSummary(ctx: android.content.Context, item: RowItem): String {
+            val norm = item.route.normalized()
+            val hasCustomNet = norm.networkId.isNotBlank()
+            val netLabel = if (hasCustomNet) {
+                item.networkNamesById[norm.networkId] ?: norm.networkId
             } else {
-                val netLabel = if (item.route.networkId.isBlank()) {
-                    ctx.getString(R.string.app_route_default_network)
-                } else {
-                    item.networkNamesById[item.route.networkId] ?: item.route.networkId
-                }
-                val exitLabel = when {
-                    item.route.exits.isEmpty() -> ctx.getString(R.string.app_route_exit_auto)
-                    item.route.exits.size == 1 -> {
-                        val ip = item.route.exits.first()
-                        item.exitNamesByIp[ip]?.trim()?.ifEmpty { ip } ?: ip
-                    }
-                    else -> ctx.getString(R.string.app_exits_count, item.route.exits.size)
-                }
-                ctx.getString(R.string.app_route_summary_format, netLabel, exitLabel)
+                ""
             }
+            val exitLabel = when {
+                norm.exits.isEmpty() -> ""
+                norm.exits.size == 1 -> {
+                    val ip = norm.exits.first()
+                    item.exitNamesByIp[ip]?.trim()?.ifEmpty { ip } ?: ip
+                }
 
-            binding.appExitsButton.setOnClickListener {
-                onEditExits(item.app)
+                else -> ctx.getString(R.string.apps_badge_custom_count, norm.exits.size)
+            }
+            return when {
+                hasCustomNet && exitLabel.isNotEmpty() -> "$netLabel · $exitLabel"
+                hasCustomNet -> netLabel
+                exitLabel.isNotEmpty() -> exitLabel
+                else -> ctx.getString(R.string.apps_badge_vpn)
             }
         }
     }

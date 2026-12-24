@@ -1,35 +1,131 @@
 package org.dabula.vpn.ui
 
 import android.content.pm.ApplicationInfo
-import android.os.Build
 import android.os.Bundle
+import android.os.SystemClock
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.LayoutInflater
+import android.view.Menu
 import android.view.View
 import android.view.ViewGroup
-import android.widget.RadioButton
+import android.widget.PopupMenu
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
-import com.google.android.material.checkbox.MaterialCheckBox
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.dabula.vpn.R
 import org.dabula.vpn.data.ProfileStore
-import org.dabula.vpn.databinding.DialogAppRouteBinding
 import org.dabula.vpn.databinding.FragmentAppsBinding
 import org.dabula.vpn.model.AppEntry
 import org.dabula.vpn.model.AppNetworkRoute
 import org.dabula.vpn.model.ExitEntry
 import org.dabula.vpn.model.SplitMode
+import org.dabula.vpn.model.VpnRuntimeState
 import org.dabula.vpn.vpn.DabulaVpnService
+import org.dabula.vpn.vpn.SplitTunnelConfig
 import org.dabula.vpn.vpn.VpnStateBus
+
+enum class AppRoutingKind {
+    DEFAULT_VPN,
+    DIRECT,
+    CUSTOM
+}
+
+data class BypassSnapshot(
+    val mode: SplitMode,
+    val packages: Set<String>
+) {
+    fun normalized(): BypassSnapshot {
+        val cleanPkgs = packages.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .toSet()
+        val normalizedMode = if (mode == SplitMode.EXCLUDE_SELECTED && cleanPkgs.isEmpty()) {
+            SplitMode.ALL
+        } else {
+            mode
+        }
+        val effectivePkgs = if (normalizedMode == SplitMode.ALL) emptySet() else cleanPkgs
+        return BypassSnapshot(mode = normalizedMode, packages = effectivePkgs)
+    }
+
+    companion object {
+        fun pendingChangeCount(applied: BypassSnapshot, current: BypassSnapshot): Int {
+            val a = applied.normalized()
+            val c = current.normalized()
+            val diffCount = (a.packages - c.packages).size + (c.packages - a.packages).size
+            return if (a.mode != c.mode) {
+                maxOf(1, diffCount)
+            } else {
+                diffCount
+            }
+        }
+    }
+}
+
+object AppsRoutingState {
+    fun resolveRoutingKind(
+        packageName: String,
+        mode: SplitMode,
+        selectedPackages: Set<String>,
+        route: AppNetworkRoute,
+        ownPackage: String
+    ): AppRoutingKind {
+        val routed = SplitTunnelConfig.isPackageRoutedThroughVpn(
+            packageName = packageName,
+            mode = mode,
+            selectedPackages = selectedPackages,
+            ownPackage = ownPackage
+        )
+        if (!routed) return AppRoutingKind.DIRECT
+        return if (route.normalized().isDefault) {
+            AppRoutingKind.DEFAULT_VPN
+        } else {
+            AppRoutingKind.CUSTOM
+        }
+    }
+
+    fun applyRoutingTarget(
+        currentMode: SplitMode,
+        currentPackages: Set<String>,
+        packageName: String,
+        routedViaVpn: Boolean
+    ): BypassSnapshot {
+        val cleanPkg = packageName.trim()
+        if (cleanPkg.isEmpty()) {
+            return BypassSnapshot(currentMode, currentPackages).normalized()
+        }
+        return if (currentMode == SplitMode.INCLUDE_ONLY) {
+            val nextPkgs = if (routedViaVpn) {
+                currentPackages + cleanPkg
+            } else {
+                currentPackages - cleanPkg
+            }
+            BypassSnapshot(SplitMode.INCLUDE_ONLY, nextPkgs).normalized()
+        } else {
+            val nextPkgs = if (routedViaVpn) {
+                currentPackages - cleanPkg
+            } else {
+                currentPackages + cleanPkg
+            }
+            val nextMode = if (nextPkgs.isEmpty()) {
+                SplitMode.ALL
+            } else {
+                SplitMode.EXCLUDE_SELECTED
+            }
+            BypassSnapshot(nextMode, nextPkgs).normalized()
+        }
+    }
+}
 
 class AppsFragment : Fragment() {
 
@@ -41,9 +137,24 @@ class AppsFragment : Fragment() {
 
     private var allInstalledApps: List<AppEntry> = emptyList()
     private var currentExits: List<ExitEntry> = emptyList()
-    private var splitDirty: Boolean = false
+    private var cachedMultiExitNames: Map<String, String> = emptyMap()
     private var searchQuery: String = ""
-    private var ignoreChipChange: Boolean = false
+    private var activeFilter: FilterTab = FilterTab.ALL
+    private var appliedBypassSnapshot: BypassSnapshot = BypassSnapshot(SplitMode.ALL, emptySet())
+    private var renderJob: Job? = null
+
+    private data class StateRenderKey(
+        val running: Boolean,
+        val connecting: Boolean,
+        val exitNames: Map<String, String>
+    )
+
+    private enum class FilterTab {
+        ALL,
+        MODIFIED,
+        DIRECT,
+        CUSTOM
+    }
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -58,67 +169,43 @@ class AppsFragment : Fragment() {
         super.onViewCreated(view, savedInstanceState)
         val context = requireContext()
         store = ProfileStore.getInstance(context)
+        appliedBypassSnapshot = resolveAppliedBypassSnapshot()
 
         adapter = AppsAdapter(
             packageManager = context.packageManager,
-            ownPackage = context.packageName,
             coroutineScope = viewLifecycleOwner.lifecycleScope,
-            onToggleSplit = { app, selected ->
-                runCatching {
-                    store.toggleSelectedPackage(app.packageName, selected)
-                }.onFailure { err ->
-                    Snackbar.make(binding.root, err.message ?: "Storage error", Snackbar.LENGTH_SHORT).show()
-                }.onSuccess {
-                    markSplitDirtyIfRunning()
-                }
-                renderFilteredList()
-            },
-            onEditExits = { app ->
-                showAppExitsDialog(app)
+            onRowClick = { app ->
+                openRouteSheet(app)
             }
         )
 
         binding.appsRecyclerView.layoutManager = LinearLayoutManager(context)
         binding.appsRecyclerView.adapter = adapter
 
-        binding.apiNoticeText.visibility =
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) View.VISIBLE else View.GONE
+        childFragmentManager.setFragmentResultListener(
+            AppRouteBottomSheet.REQUEST_KEY,
+            viewLifecycleOwner
+        ) { _, bundle ->
+            handleRouteSheetResult(bundle)
+        }
 
-        syncSplitChipsFromStore()
-        binding.showSystemSwitch.isChecked = store.getShowSystemApps()
+        binding.moreOptionsButton.setOnClickListener { showOptionsMenu() }
+        binding.whitelistDisableButton.setOnClickListener { setWhitelistModeEnabled(false) }
 
-        binding.splitModeChips.setOnCheckedStateChangeListener { _, checkedIds ->
-            if (ignoreChipChange) return@setOnCheckedStateChangeListener
-            val mode = when (checkedIds.firstOrNull()) {
-                R.id.chipModeExclude -> SplitMode.EXCLUDE_SELECTED
-                R.id.chipModeInclude -> SplitMode.INCLUDE_ONLY
-                else -> SplitMode.ALL
+        binding.applyBypassUndoButton.setOnClickListener { discardPendingBypassChanges() }
+        binding.applyBypassApplyButton.setOnClickListener { applyPendingBypassChanges() }
+
+        binding.filterChipGroup.setOnCheckedStateChangeListener { _, checkedIds ->
+            val nextFilter = when (checkedIds.firstOrNull()) {
+                R.id.chipFilterModified -> FilterTab.MODIFIED
+                R.id.chipFilterDirect -> FilterTab.DIRECT
+                R.id.chipFilterCustom -> FilterTab.CUSTOM
+                else -> FilterTab.ALL
             }
-            if (mode != store.getSplitMode()) {
-                store.setSplitMode(mode)
-                if (mode == SplitMode.INCLUDE_ONLY && store.getSelectedPackages().isEmpty()) {
-                    Snackbar.make(
-                        binding.root,
-                        R.string.include_mode_empty_warning,
-                        Snackbar.LENGTH_LONG
-                    ).show()
-                }
-                markSplitDirtyIfRunning()
+            if (nextFilter != activeFilter) {
+                activeFilter = nextFilter
                 renderFilteredList()
             }
-        }
-
-        binding.applySplitButton.setOnClickListener {
-            splitDirty = false
-            binding.applySplitBanner.visibility = View.GONE
-            if (VpnStateBus.state.value.running) {
-                DabulaVpnService.reapplySplit(requireContext())
-            }
-        }
-
-        binding.showSystemSwitch.setOnCheckedChangeListener { _, isChecked ->
-            store.setShowSystemApps(isChecked)
-            renderFilteredList()
         }
 
         binding.searchInput.addTextChangedListener(object : TextWatcher {
@@ -127,71 +214,363 @@ class AppsFragment : Fragment() {
                 searchQuery = s?.toString()?.trim().orEmpty()
                 renderFilteredList()
             }
+
             override fun afterTextChanged(s: Editable?) = Unit
         })
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 launch {
-                    VpnStateBus.state.collect { state ->
-                        currentExits = state.exits.ifEmpty {
-                            store.getProfileSummary()?.exits ?: emptyList()
+                    VpnStateBus.state
+                        .map { state ->
+                            val exitNames = buildMap {
+                                state.exits.forEach { exit ->
+                                    val name = exit.name.trim()
+                                    if (exit.ip.isNotBlank() && name.isNotEmpty()) {
+                                        put(exit.ip, name)
+                                    }
+                                }
+                            }
+                            StateRenderKey(
+                                running = state.running,
+                                connecting = state.connecting,
+                                exitNames = exitNames
+                            )
                         }
-                        if (!state.running && splitDirty) {
-                            splitDirty = false
-                            binding.applySplitBanner.visibility = View.GONE
+                        .distinctUntilChanged()
+                        .collect {
+                            val state = VpnStateBus.state.value
+                            currentExits = state.exits.ifEmpty {
+                                store.getProfileSummary()?.exits ?: emptyList()
+                            }
+                            appliedBypassSnapshot = resolveAppliedBypassSnapshot(state)
+                            updateWhitelistBanner()
+                            updatePendingBypassBar()
+                            renderFilteredList()
                         }
-                        renderFilteredList()
+                }
+                launch {
+                    VpnStateBus.appliedSplitConfig.collect {
+                        appliedBypassSnapshot = resolveAppliedBypassSnapshot()
+                        updatePendingBypassBar()
                     }
                 }
                 launch {
-                    VpnStateBus.multiNodeStatus.collect {
-                        renderFilteredList()
-                    }
+                    VpnStateBus.multiNodeStatus
+                        .map { status ->
+                            buildMap {
+                                status?.networks?.forEach { net ->
+                                    net.exits.forEach { exit ->
+                                        val name = exit.name.trim()
+                                        if (exit.ip.isNotBlank() && name.isNotEmpty()) {
+                                            put(exit.ip, name)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        .distinctUntilChanged()
+                        .collect { exitNames ->
+                            cachedMultiExitNames = exitNames
+                            renderFilteredList()
+                        }
                 }
             }
         }
 
+        updateWhitelistBanner()
+        updatePendingBypassBar()
         loadInstalledApps()
     }
 
     override fun onResume() {
         super.onResume()
-        currentExits = VpnStateBus.state.value.exits.ifEmpty {
-            store.getProfileSummary()?.exits ?: emptyList()
+        refreshFromHost()
+    }
+
+    override fun onHiddenChanged(hidden: Boolean) {
+        super.onHiddenChanged(hidden)
+        if (!hidden) {
+            refreshFromHost()
         }
-        renderFilteredList()
     }
 
     override fun onDestroyView() {
+        renderJob?.cancel()
+        renderJob = null
         _binding = null
         super.onDestroyView()
     }
 
-    private fun syncSplitChipsFromStore() {
-        ignoreChipChange = true
-        val chipId = when (store.getSplitMode()) {
-            SplitMode.ALL -> R.id.chipModeAll
-            SplitMode.EXCLUDE_SELECTED -> R.id.chipModeExclude
-            SplitMode.INCLUDE_ONLY -> R.id.chipModeInclude
-        }
-        binding.splitModeChips.check(chipId)
-        ignoreChipChange = false
+    fun hasPendingBypassChanges(): Boolean {
+        if (!::store.isInitialized) return false
+        val state = VpnStateBus.state.value
+        if (!state.running && !state.connecting) return false
+        return BypassSnapshot.pendingChangeCount(appliedBypassSnapshot, readCurrentBypassSnapshot()) > 0
     }
 
-    private fun markSplitDirtyIfRunning() {
-        if (VpnStateBus.state.value.running) {
-            splitDirty = true
-            binding.applySplitBanner.visibility = View.VISIBLE
+    fun applyPendingBypassChanges() {
+        if (!::store.isInitialized) return
+        val current = readCurrentBypassSnapshot()
+        if (current.mode == SplitMode.INCLUDE_ONLY && current.packages.isEmpty() && _binding != null) {
+            Snackbar.make(binding.root, R.string.include_mode_empty_warning, Snackbar.LENGTH_LONG).show()
+        }
+        val state = VpnStateBus.state.value
+        if (state.running || state.connecting) {
+            DabulaVpnService.reapplySplit(requireContext())
+        }
+        appliedBypassSnapshot = current
+        updatePendingBypassBar()
+    }
+
+    fun discardPendingBypassChanges() {
+        if (!::store.isInitialized) return
+        val applied = appliedBypassSnapshot.normalized()
+        runCatching {
+            store.setSplitMode(applied.mode)
+            store.setSelectedPackages(applied.packages)
+        }.onFailure { err ->
+            showErrorSnackbar(err.message ?: "Storage error")
+            return
+        }
+        updateWhitelistBanner()
+        updatePendingBypassBar()
+        renderFilteredList()
+    }
+
+    fun refreshFromHost() {
+        if (_binding == null || !::store.isInitialized) return
+        currentExits = VpnStateBus.state.value.exits.ifEmpty {
+            store.getProfileSummary()?.exits ?: emptyList()
+        }
+        appliedBypassSnapshot = resolveAppliedBypassSnapshot()
+        updateWhitelistBanner()
+        updatePendingBypassBar()
+        renderFilteredList()
+    }
+
+    private fun resolveAppliedBypassSnapshot(
+        state: VpnRuntimeState = VpnStateBus.state.value
+    ): BypassSnapshot {
+        if (state.running || state.connecting) {
+            val applied = VpnStateBus.appliedSplitConfig.value
+            if (applied != null) {
+                return BypassSnapshot(mode = applied.first, packages = applied.second).normalized()
+            }
+        }
+        return readCurrentBypassSnapshot()
+    }
+
+    private fun readCurrentBypassSnapshot(): BypassSnapshot {
+        return BypassSnapshot(
+            mode = store.getSplitMode(),
+            packages = store.getSelectedPackages()
+        ).normalized()
+    }
+
+    private fun showOptionsMenu() {
+        val popup = PopupMenu(requireContext(), binding.moreOptionsButton)
+        val showSystem = store.getShowSystemApps()
+        val whitelistActive = store.getSplitMode() == SplitMode.INCLUDE_ONLY
+
+        popup.menu.add(Menu.NONE, MENU_SYSTEM_APPS, 0, R.string.apps_menu_system).apply {
+            isCheckable = true
+            isChecked = showSystem
+        }
+        popup.menu.add(Menu.NONE, MENU_WHITELIST_MODE, 1, R.string.apps_menu_whitelist).apply {
+            isCheckable = true
+            isChecked = whitelistActive
+        }
+
+        popup.setOnMenuItemClickListener { item ->
+            when (item.itemId) {
+                MENU_SYSTEM_APPS -> {
+                    runCatching {
+                        store.setShowSystemApps(!store.getShowSystemApps())
+                    }.onFailure { err ->
+                        showErrorSnackbar(err.message ?: "Storage error")
+                    }.onSuccess {
+                        renderFilteredList()
+                    }
+                    true
+                }
+
+                MENU_WHITELIST_MODE -> {
+                    setWhitelistModeEnabled(store.getSplitMode() != SplitMode.INCLUDE_ONLY)
+                    true
+                }
+
+                else -> false
+            }
+        }
+        popup.show()
+    }
+
+    private fun setWhitelistModeEnabled(enabled: Boolean) {
+        val nextMode = if (enabled) SplitMode.INCLUDE_ONLY else SplitMode.ALL
+        if (store.getSplitMode() == nextMode) return
+        runCatching {
+            store.setSelectedPackages(emptySet())
+            store.setSplitMode(nextMode)
+        }.onFailure { err ->
+            showErrorSnackbar(err.message ?: "Storage error")
+            return
+        }
+        val state = VpnStateBus.state.value
+        if (!state.running && !state.connecting) {
+            appliedBypassSnapshot = readCurrentBypassSnapshot()
+        }
+        updateWhitelistBanner()
+        updatePendingBypassBar()
+        renderFilteredList()
+    }
+
+    private fun updateWhitelistBanner() {
+        if (_binding == null || !::store.isInitialized) return
+        val isWhitelist = store.getSplitMode() == SplitMode.INCLUDE_ONLY
+        binding.whitelistBanner.visibility = if (isWhitelist) View.VISIBLE else View.GONE
+    }
+
+    private fun updatePendingBypassBar() {
+        if (_binding == null || !::store.isInitialized) return
+        val state = VpnStateBus.state.value
+        if (!state.running && !state.connecting) {
+            binding.applyBypassBar.visibility = View.GONE
+            return
+        }
+        val pendingCount = BypassSnapshot.pendingChangeCount(
+            applied = appliedBypassSnapshot,
+            current = readCurrentBypassSnapshot()
+        )
+        if (pendingCount <= 0) {
+            binding.applyBypassBar.visibility = View.GONE
+        } else {
+            binding.applyBypassBar.visibility = View.VISIBLE
+            binding.applyBypassText.text = if (pendingCount == 1) {
+                getString(R.string.apps_pending_changes_one)
+            } else {
+                getString(R.string.apps_pending_changes_many, pendingCount)
+            }
         }
     }
 
-    private fun loadInstalledApps() {
+    private fun openRouteSheet(app: AppEntry) {
+        if (childFragmentManager.findFragmentByTag(AppRouteBottomSheet.TAG) != null) return
+        val sharedPeers = allInstalledApps
+            .asSequence()
+            .filter { it.uid == app.uid && it.packageName != app.packageName }
+            .map { it.label }
+            .sortedBy { it.lowercase() }
+            .toList()
+        AppRouteBottomSheet.newInstance(app, sharedPeers)
+            .show(childFragmentManager, AppRouteBottomSheet.TAG)
+    }
+
+    private fun handleRouteSheetResult(bundle: Bundle) {
+        val pkg = bundle.getString(AppRouteBottomSheet.RESULT_PACKAGE_NAME)?.trim().orEmpty()
+        if (pkg.isEmpty()) return
+        val option = bundle.getString(AppRouteBottomSheet.RESULT_OPTION).orEmpty()
+        val networkId = bundle.getString(AppRouteBottomSheet.RESULT_NETWORK_ID).orEmpty()
+        val exits = bundle.getStringArrayList(AppRouteBottomSheet.RESULT_EXITS).orEmpty()
+
+        when (option) {
+            AppRouteBottomSheet.OPTION_DEFAULT -> {
+                val bypassChanged = persistSplitTarget(pkg, routedViaVpn = true)
+                val routeChanged = persistAppRoute(pkg, AppNetworkRoute())
+                if (routeChanged && VpnStateBus.state.value.running) {
+                    DabulaVpnService.reloadRoutes(requireContext())
+                }
+                finalizeRouteEdit(bypassChanged, routeUpdatedLive = routeChanged && !bypassChanged)
+            }
+
+            AppRouteBottomSheet.OPTION_DIRECT -> {
+                val bypassChanged = persistSplitTarget(pkg, routedViaVpn = false)
+                finalizeRouteEdit(bypassChanged, routeUpdatedLive = false)
+            }
+
+            AppRouteBottomSheet.OPTION_CUSTOM -> {
+                val bypassChanged = persistSplitTarget(pkg, routedViaVpn = true)
+                val newRoute = AppNetworkRoute(networkId = networkId, exits = exits).normalized()
+                val routeChanged = persistAppRoute(pkg, newRoute)
+                if (routeChanged && VpnStateBus.state.value.running) {
+                    DabulaVpnService.reloadRoutes(requireContext())
+                }
+                finalizeRouteEdit(bypassChanged, routeUpdatedLive = routeChanged)
+            }
+        }
+    }
+
+    private fun persistSplitTarget(packageName: String, routedViaVpn: Boolean): Boolean {
+        val before = readCurrentBypassSnapshot()
+        val target = AppsRoutingState.applyRoutingTarget(
+            currentMode = store.getSplitMode(),
+            currentPackages = store.getSelectedPackages(),
+            packageName = packageName,
+            routedViaVpn = routedViaVpn
+        )
+        if (before == target) return false
+
+        return runCatching {
+            store.setSplitMode(target.mode)
+            store.setSelectedPackages(target.packages)
+            true
+        }.getOrElse { err ->
+            showErrorSnackbar(err.message ?: "Storage error")
+            false
+        }
+    }
+
+    private fun persistAppRoute(packageName: String, route: AppNetworkRoute): Boolean {
+        val norm = route.normalized()
+        return runCatching {
+            val current = store.loadAppNetworkRoutes().toMutableMap()
+            val existing = current[packageName]?.normalized() ?: AppNetworkRoute()
+            if (existing == norm) {
+                return@runCatching false
+            }
+            if (norm.isDefault) {
+                current.remove(packageName)
+            } else {
+                current[packageName] = norm
+            }
+            store.saveAppNetworkRoutes(current)
+            true
+        }.getOrElse { err ->
+            showErrorSnackbar(err.message ?: "Storage error")
+            false
+        }
+    }
+
+    private fun finalizeRouteEdit(bypassChanged: Boolean, routeUpdatedLive: Boolean) {
+        val state = VpnStateBus.state.value
+        if (!state.running && !state.connecting) {
+            appliedBypassSnapshot = readCurrentBypassSnapshot()
+        }
+        updateWhitelistBanner()
+        updatePendingBypassBar()
+        renderFilteredList()
+
+        if (routeUpdatedLive && state.running && !bypassChanged && !hasPendingBypassChanges()) {
+            Snackbar.make(binding.root, R.string.apps_route_updated_live, Snackbar.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun loadInstalledApps(forceRefresh: Boolean = false) {
+        val nowElapsed = SystemClock.elapsedRealtime()
+        val cached = if (!forceRefresh) cachedApps else null
+        if (cached != null && nowElapsed - cachedAppsTimestampMs in 0 until INSTALLED_APPS_CACHE_TTL_MS) {
+            allInstalledApps = cached
+            binding.appsLoading.visibility = View.GONE
+            renderFilteredList()
+            return
+        }
+
         binding.appsLoading.visibility = View.VISIBLE
+        val appContext = requireContext().applicationContext
         viewLifecycleOwner.lifecycleScope.launch {
-            val pm = requireContext().packageManager
-            val ownPkg = requireContext().packageName
-            val apps = withContext(Dispatchers.IO) {
+            val pm = appContext.packageManager
+            val ownPkg = appContext.packageName
+            val rawApps = withContext(Dispatchers.IO) {
                 @Suppress("DEPRECATION")
                 pm.getInstalledApplications(0)
                     .asSequence()
@@ -205,198 +584,145 @@ class AppsFragment : Fragment() {
                             packageName = info.packageName,
                             label = label,
                             uid = info.uid,
-                            isSystem = isSys
+                            isSystem = isSys,
+                            labelLower = label.lowercase()
                         )
                     }
                     .toList()
             }
+            val sortedApps = withContext(Dispatchers.Default) {
+                rawApps.sortedWith(
+                    compareBy<AppEntry> { it.labelLower }
+                        .thenBy { it.packageName }
+                )
+            }
+            cachedApps = sortedApps
+            cachedAppsTimestampMs = SystemClock.elapsedRealtime()
             if (_binding == null) return@launch
-            allInstalledApps = apps
+            allInstalledApps = sortedApps
             binding.appsLoading.visibility = View.GONE
             renderFilteredList()
         }
     }
 
     private fun renderFilteredList() {
-        if (_binding == null) return
+        if (_binding == null || !::store.isInitialized || !::adapter.isInitialized) return
+        val ctx = context ?: return
+        val ownPkg = ctx.packageName
         val mode = store.getSplitMode()
         val selectedPkgs = store.getSelectedPackages()
         val appRoutes = store.loadAppNetworkRoutes()
         val networks = store.loadNetworks()
-        val networkNamesById = networks.associate { net ->
-            net.id to net.name.ifBlank { net.certName.ifBlank { net.id } }
-        }
         val showSystem = store.getShowSystemApps()
         val query = searchQuery.lowercase()
+        val filter = activeFilter
+        val appsSnapshot = allInstalledApps
+        val exitsSnapshot = currentExits
+        val multiExitNamesSnapshot = cachedMultiExitNames
 
-        val exitNamesByIp = linkedMapOf<String, String>()
-        for (exit in currentExits) {
-            if (exit.name.isNotBlank()) exitNamesByIp[exit.ip] = exit.name
-        }
-        VpnStateBus.multiNodeStatus.value?.networks?.forEach { net ->
-            for (exit in net.exits) {
-                if (exit.name.isNotBlank()) exitNamesByIp[exit.ip] = exit.name
-            }
-        }
+        renderJob?.cancel()
+        renderJob = viewLifecycleOwner.lifecycleScope.launch {
+            val computed = withContext(Dispatchers.Default) {
+                val networkNamesById = networks.associate { net ->
+                    net.id to net.name.ifBlank { net.certName.ifBlank { net.id } }
+                }
 
-        val rows = allInstalledApps
-            .asSequence()
-            .filter { showSystem || !it.isSystem }
-            .filter {
-                query.isEmpty() ||
-                    it.label.lowercase().contains(query) ||
-                    it.packageName.lowercase().contains(query)
-            }
-            .map { app ->
-                AppsAdapter.RowItem(
-                    app = app,
-                    splitMode = mode,
-                    splitSelected = app.packageName in selectedPkgs,
-                    route = appRoutes[app.packageName] ?: AppNetworkRoute(),
-                    networkNamesById = networkNamesById,
-                    exitNamesByIp = exitNamesByIp
-                )
-            }
-            .sortedWith(
-                compareByDescending<AppsAdapter.RowItem> {
-                    it.splitSelected || !it.route.isDefault
-                }.thenBy { it.app.label.lowercase() }
-            )
-            .toList()
-
-        adapter.submitList(rows)
-        binding.appsCountText.text = getString(R.string.apps_count, rows.size)
-    }
-
-    private fun showAppExitsDialog(app: AppEntry) {
-        val ctx = requireContext()
-        val dialogBinding = DialogAppRouteBinding.inflate(LayoutInflater.from(ctx))
-        val existingRoute = store.loadAppNetworkRoutes()[app.packageName] ?: AppNetworkRoute()
-        val enabledNetworks = store.loadNetworks().filter { it.enabled }
-
-        val storedNetworkId = existingRoute.networkId.trim()
-        val hasEnabledStoredNetwork = storedNetworkId.isNotEmpty() && enabledNetworks.any { it.id == storedNetworkId }
-        var chosenNetworkId = if (hasEnabledStoredNetwork) storedNetworkId else ""
-        val selectedExits = if (storedNetworkId.isNotEmpty() && !hasEnabledStoredNetwork) {
-            mutableSetOf()
-        } else {
-            existingRoute.exits.toMutableSet()
-        }
-
-        val sharedPeers = allInstalledApps.filter { it.uid == app.uid && it.packageName != app.packageName }
-        if (sharedPeers.isNotEmpty()) {
-            val peerNames = sharedPeers.joinToString(", ") { it.label }
-            dialogBinding.sharedUidNoteText.visibility = View.VISIBLE
-            dialogBinding.sharedUidNoteText.text =
-                getString(R.string.app_exits_shared_uid_note, app.uid, peerNames)
-        } else {
-            dialogBinding.sharedUidNoteText.visibility = View.GONE
-        }
-
-        fun resolveExitsForNetwork(networkId: String): List<ExitEntry> {
-            val multi = VpnStateBus.multiNodeStatus.value
-            val runtimeExits = if (networkId.isBlank()) {
-                multi?.defaultOrPrimaryNetwork()?.exits
-                    ?: currentExits.ifEmpty { store.getProfileSummary()?.exits.orEmpty() }
-            } else {
-                multi?.findNetwork(networkId)?.exits.orEmpty()
-            }
-            val knownIps = runtimeExits.mapTo(HashSet()) { it.ip }
-            val extraSaved = selectedExits
-                .filter { it !in knownIps }
-                .sorted()
-                .map { ExitEntry(ip = it) }
-            return runtimeExits + extraSaved
-        }
-
-        fun populateExitCheckboxes() {
-            dialogBinding.exitsCheckboxContainer.removeAllViews()
-            val exits = resolveExitsForNetwork(chosenNetworkId)
-            dialogBinding.exitsEmptyHintText.visibility =
-                if (exits.isEmpty()) View.VISIBLE else View.GONE
-            for (exit in exits) {
-                val cb = MaterialCheckBox(ctx).apply {
-                    text = exit.displayLabel()
-                    isChecked = exit.ip in selectedExits
-                    setOnCheckedChangeListener { _, isChecked ->
-                        if (isChecked) {
-                            selectedExits.add(exit.ip)
-                        } else {
-                            selectedExits.remove(exit.ip)
-                        }
+                val exitNamesByIp = linkedMapOf<String, String>()
+                networks.forEach { net ->
+                    net.cachedExits.forEach { exit ->
+                        if (exit.name.isNotBlank()) exitNamesByIp[exit.ip] = exit.name
                     }
                 }
-                dialogBinding.exitsCheckboxContainer.addView(cb)
+                for (exit in exitsSnapshot) {
+                    if (exit.name.isNotBlank()) exitNamesByIp[exit.ip] = exit.name
+                }
+                exitNamesByIp.putAll(multiExitNamesSnapshot)
+
+                val allVisibleItems = appsSnapshot
+                    .asSequence()
+                    .filter { showSystem || !it.isSystem }
+                    .filter {
+                        query.isEmpty() ||
+                            it.labelLower.contains(query) ||
+                            it.packageName.lowercase().contains(query)
+                    }
+                    .map { app ->
+                        val route = appRoutes[app.packageName] ?: AppNetworkRoute()
+                        val kind = AppsRoutingState.resolveRoutingKind(
+                            packageName = app.packageName,
+                            mode = mode,
+                            selectedPackages = selectedPkgs,
+                            route = route,
+                            ownPackage = ownPkg
+                        )
+                        AppsAdapter.RowItem(
+                            app = app,
+                            routingKind = kind,
+                            route = route,
+                            networkNamesById = networkNamesById,
+                            exitNamesByIp = exitNamesByIp
+                        )
+                    }
+                    .toList()
+
+                val isWhitelist = mode == SplitMode.INCLUDE_ONLY
+                val modifiedOrVpnCount = if (isWhitelist) {
+                    allVisibleItems.count { it.routingKind != AppRoutingKind.DIRECT }
+                } else {
+                    allVisibleItems.count { it.routingKind != AppRoutingKind.DEFAULT_VPN }
+                }
+
+                val filteredRows = allVisibleItems
+                    .asSequence()
+                    .filter { item ->
+                        when (filter) {
+                            FilterTab.ALL -> true
+                            FilterTab.MODIFIED -> if (isWhitelist) {
+                                item.routingKind != AppRoutingKind.DIRECT
+                            } else {
+                                item.routingKind != AppRoutingKind.DEFAULT_VPN
+                            }
+
+                            FilterTab.DIRECT -> item.routingKind == AppRoutingKind.DIRECT
+                            FilterTab.CUSTOM -> item.routingKind == AppRoutingKind.CUSTOM
+                        }
+                    }
+                    .sortedWith(
+                        compareBy<AppsAdapter.RowItem> { it.app.labelLower }
+                            .thenBy { it.app.packageName }
+                    )
+                    .toList()
+
+                Triple(isWhitelist, modifiedOrVpnCount, filteredRows)
             }
+
+            val b = _binding ?: return@launch
+            val (isWhitelist, modifiedOrVpnCount, filteredRows) = computed
+            b.chipFilterModified.text = if (isWhitelist) {
+                getString(R.string.apps_filter_vpn, modifiedOrVpnCount)
+            } else {
+                getString(R.string.apps_filter_modified, modifiedOrVpnCount)
+            }
+            adapter.submitList(filteredRows)
+            b.appsCountText.text = getString(R.string.apps_count, filteredRows.size)
         }
-
-        val defaultRadio = RadioButton(ctx).apply {
-            id = View.generateViewId()
-            text = getString(R.string.app_route_default_network_full)
-            tag = ""
-        }
-        dialogBinding.networkRadioGroup.addView(defaultRadio)
-        var checkedRadioId = defaultRadio.id
-
-        for (net in enabledNetworks) {
-            val radio = RadioButton(ctx).apply {
-                id = View.generateViewId()
-                text = net.name.ifBlank { net.certName.ifBlank { net.id } }
-                tag = net.id
-            }
-            dialogBinding.networkRadioGroup.addView(radio)
-            if (net.id == chosenNetworkId) {
-                checkedRadioId = radio.id
-            }
-        }
-
-        dialogBinding.networkRadioGroup.check(checkedRadioId)
-        dialogBinding.networkRadioGroup.setOnCheckedChangeListener { group, checkedId ->
-            val radio = group.findViewById<RadioButton>(checkedId) ?: return@setOnCheckedChangeListener
-            val nextNetworkId = (radio.tag as? String).orEmpty()
-            if (nextNetworkId != chosenNetworkId) {
-                chosenNetworkId = nextNetworkId
-                selectedExits.clear()
-                populateExitCheckboxes()
-            }
-        }
-
-        populateExitCheckboxes()
-
-        MaterialAlertDialogBuilder(ctx)
-            .setTitle(getString(R.string.app_route_dialog_title, app.label))
-            .setView(dialogBinding.root)
-            .setNeutralButton(R.string.reset_default) { _, _ ->
-                saveAndReloadAppRoute(app.packageName, AppNetworkRoute())
-            }
-            .setNegativeButton(R.string.cancel, null)
-            .setPositiveButton(R.string.save) { _, _ ->
-                val route = AppNetworkRoute(
-                    networkId = chosenNetworkId,
-                    exits = selectedExits.sorted()
-                ).normalized()
-                saveAndReloadAppRoute(app.packageName, route)
-            }
-            .show()
     }
 
-    private fun saveAndReloadAppRoute(packageName: String, route: AppNetworkRoute) {
-        runCatching {
-            val updated = store.loadAppNetworkRoutes().toMutableMap()
-            val norm = route.normalized()
-            if (norm.isDefault) {
-                updated.remove(packageName)
-            } else {
-                updated[packageName] = norm
-            }
-            store.saveAppNetworkRoutes(updated)
-        }.onFailure { err ->
-            Snackbar.make(binding.root, err.message ?: "Storage error", Snackbar.LENGTH_SHORT).show()
-            return
+    private fun showErrorSnackbar(message: String) {
+        if (_binding != null) {
+            Snackbar.make(binding.root, message, Snackbar.LENGTH_SHORT).show()
         }
-        if (VpnStateBus.state.value.running) {
-            DabulaVpnService.reloadRoutes(requireContext())
-        }
-        renderFilteredList()
+    }
+
+    companion object {
+        private const val MENU_SYSTEM_APPS = 1
+        private const val MENU_WHITELIST_MODE = 2
+        private const val INSTALLED_APPS_CACHE_TTL_MS = 60_000L
+
+        @Volatile
+        private var cachedApps: List<AppEntry>? = null
+
+        @Volatile
+        private var cachedAppsTimestampMs: Long = 0L
     }
 }

@@ -14,7 +14,6 @@ import android.util.TypedValue
 import android.view.View
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.ColorUtils
-import com.google.android.material.color.MaterialColors
 import org.dabula.vpn.R
 import org.dabula.vpn.model.LiveSpeedPoint
 import org.dabula.vpn.model.TrafficFormatter
@@ -52,11 +51,11 @@ class TrafficChartView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
 
-    private var rxColor: Int = Color.BLUE
-    private var txColor: Int = Color.rgb(217, 119, 6)
-    private var gridColor: Int = Color.GRAY
-    private var axisTextColor: Int = Color.GRAY
-    private var emptyTextColor: Int = Color.GRAY
+    private var rxColor: Int = Color.TRANSPARENT
+    private var txColor: Int = Color.TRANSPARENT
+    private var gridColor: Int = Color.TRANSPARENT
+    private var axisTextColor: Int = Color.TRANSPARENT
+    private var emptyTextColor: Int = Color.TRANSPARENT
 
     private var cachedGradTop = Float.NaN
     private var cachedGradBottom = Float.NaN
@@ -166,40 +165,15 @@ class TrafficChartView @JvmOverloads constructor(
     }
 
     private fun refreshThemeColors() {
-        val isNight = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
+        rxColor = ContextCompat.getColor(context, R.color.dabula_chart_rx)
+        txColor = ContextCompat.getColor(context, R.color.dabula_chart_tx)
+        val onSurface = ContextCompat.getColor(context, R.color.dabula_on_surface)
+        val onSurfaceVariant = ContextCompat.getColor(context, R.color.dabula_on_surface_variant)
+        val outlineVariant = ContextCompat.getColor(context, R.color.dabula_outline_variant)
 
-        val themePrimary = MaterialColors.getColor(
-            this,
-            com.google.android.material.R.attr.colorPrimary,
-            ContextCompat.getColor(context, R.color.dabula_primary)
-        )
-        rxColor = if (isNight && ColorUtils.calculateLuminance(themePrimary) < 0.25) {
-            Color.rgb(96, 165, 250)
-        } else {
-            themePrimary
-        }
-
-        txColor = if (isNight) {
-            Color.rgb(251, 191, 36)
-        } else {
-            Color.rgb(217, 119, 6)
-        }
-
-        val onSurface = MaterialColors.getColor(
-            this,
-            com.google.android.material.R.attr.colorOnSurface,
-            ContextCompat.getColor(context, R.color.dabula_on_surface)
-        )
-        val onSurfaceVariant = MaterialColors.getColor(
-            this,
-            com.google.android.material.R.attr.colorOnSurfaceVariant,
-            ContextCompat.getColor(context, R.color.dabula_on_surface_variant)
-        )
-
-        gridColor = ColorUtils.setAlphaComponent(onSurfaceVariant, 46)
-        axisTextColor = ColorUtils.setAlphaComponent(onSurfaceVariant, 210)
-        emptyTextColor = ColorUtils.setAlphaComponent(onSurface, 145)
+        gridColor = outlineVariant
+        axisTextColor = onSurfaceVariant
+        emptyTextColor = ColorUtils.setAlphaComponent(onSurface, 160)
 
         gridPaint.color = gridColor
         axisTextPaint.color = axisTextColor
@@ -208,6 +182,7 @@ class TrafficChartView @JvmOverloads constructor(
         txLinePaint.color = txColor
         rxBarPaint.color = rxColor
         txBarPaint.color = txColor
+        cachedGradTop = Float.NaN
     }
 
     private fun ensureGradients(chartTop: Float, chartBottom: Float) {

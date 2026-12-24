@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.DabulaVpn" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/dabula_primary</item>
+        <item name="colorOnPrimary">@color/dabula_on_primary</item>
+        <item name="colorPrimaryContainer">@color/dabula_primary_container</item>
+        <item name="colorOnPrimaryContainer">@color/dabula_on_primary_container</item>
+
+        <item name="colorSecondary">@color/dabula_secondary</item>
+        <item name="colorOnSecondary">@color/dabula_on_secondary</item>
+        <item name="colorSecondaryContainer">@color/dabula_secondary_container</item>
+        <item name="colorOnSecondaryContainer">@color/dabula_on_secondary_container</item>
+
+        <item name="colorError">@color/dabula_status_error</item>
+        <item name="colorOnError">@color/dabula_status_error_container</item>
+        <item name="colorErrorContainer">@color/dabula_status_error_container</item>
+        <item name="colorOnErrorContainer">@color/dabula_on_status_error_container</item>
+
+        <item name="android:colorBackground">@color/dabula_surface</item>
+        <item name="colorSurface">@color/dabula_surface</item>
+        <item name="colorOnSurface">@color/dabula_on_surface</item>
+        <item name="colorSurfaceVariant">@color/dabula_surface_variant</item>
+        <item name="colorOnSurfaceVariant">@color/dabula_on_surface_variant</item>
+        <item name="colorSurfaceContainerLow">@color/dabula_surface_container_low</item>
+        <item name="colorSurfaceContainer">@color/dabula_surface_container</item>
+        <item name="colorSurfaceContainerHigh">@color/dabula_surface_container_high</item>
+        <item name="colorOutline">@color/dabula_outline</item>
+        <item name="colorOutlineVariant">@color/dabula_outline_variant</item>
+
+        <item name="android:windowBackground">@color/dabula_surface</item>
+        <item name="android:statusBarColor">@color/dabula_surface</item>
+        <item name="android:navigationBarColor">@color/dabula_surface_container</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

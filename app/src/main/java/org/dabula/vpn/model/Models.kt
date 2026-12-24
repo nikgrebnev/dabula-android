@@ -14,7 +14,13 @@ data class ExitEntry(
     val name: String = "",
     val healthy: Boolean = true,
     val rttMs: Double = 0.0,
-    val selected: Boolean = false
+    val selected: Boolean = false,
+    val hasTunnel: Boolean = false,
+    val direct: Boolean = false,
+    val via: String = "",
+    val viaName: String = "",
+    val chain: List<String> = emptyList(),
+    val lossPct: Double = 0.0
 ) {
     fun displayLabel(): String {
         val cleanName = name.trim()
@@ -105,19 +111,44 @@ internal fun parseExitsArray(exitsArray: JSONArray): List<ExitEntry> {
     return buildList(exitsArray.length()) {
         for (i in 0 until exitsArray.length()) {
             val item = exitsArray.optJSONObject(i) ?: continue
-            val ip = item.optString("ip", "").trim()
+            val ip = optTrimmedString(item, "ip")
             if (ip.isEmpty()) continue
+            val lossPct = item.optDouble("loss_pct", 0.0)
+                .takeIf { !it.isNaN() && !it.isInfinite() && it >= 0.0 }
+                ?: 0.0
             add(
                 ExitEntry(
                     ip = ip,
-                    name = item.optString("name", "").trim(),
+                    name = optTrimmedString(item, "name"),
                     healthy = item.optBoolean("healthy", true),
                     rttMs = item.optDouble("rtt_ms", 0.0),
-                    selected = item.optBoolean("selected", false)
+                    selected = item.optBoolean("selected", false),
+                    hasTunnel = item.optBoolean("has_tunnel", false),
+                    direct = item.optBoolean("direct", false),
+                    via = optTrimmedString(item, "via"),
+                    viaName = optTrimmedString(item, "via_name"),
+                    chain = parseStringArray(item.optJSONArray("chain")),
+                    lossPct = lossPct
                 )
             )
         }
     }
+}
+
+internal fun parseStringArray(array: JSONArray?): List<String> {
+    if (array == null || array.length() == 0) return emptyList()
+    return buildList(array.length()) {
+        for (i in 0 until array.length()) {
+            if (array.isNull(i)) continue
+            val item = array.optString(i, "").trim()
+            if (item.isNotEmpty()) add(item)
+        }
+    }
+}
+
+private fun optTrimmedString(obj: JSONObject, key: String): String {
+    if (obj.isNull(key)) return ""
+    return obj.optString(key, "").trim()
 }
 
 data class VpnRuntimeState(
@@ -126,6 +157,7 @@ data class VpnRuntimeState(
     val statusText: String = "",
     val vpnIp: String = "",
     val activeExit: String = "",
+    val activeExitName: String = "",
     val panelUrl: String = NodeStatusSnapshot.DEFAULT_PANEL_URL,
     val mapUrl: String = NodeStatusSnapshot.DEFAULT_MAP_URL,
     val exits: List<ExitEntry> = emptyList(),
@@ -136,5 +168,6 @@ data class AppEntry(
     val packageName: String,
     val label: String,
     val uid: Int,
-    val isSystem: Boolean
+    val isSystem: Boolean,
+    val labelLower: String = label.lowercase()
 )

@@ -96,7 +96,7 @@
     <string name="networks_button_multi">%1$s · %2$d</string>
     <string name="networks_dialog_title">Сети</string>
     <string name="networks_empty">Сети ещё не добавлены.</string>
-    <string name="networks_add_scan_qr">+ Добавить сеть (QR)</string>
+    <string name="networks_add_scan_qr">Добавить сеть (QR)</string>
     <string name="network_default_badge">По умолчанию</string>
     <string name="network_set_default">Сделать основной</string>
     <string name="network_rename">Переименовать</string>
@@ -155,4 +155,123 @@
     <string name="stats_reset_confirm_message">Вся сохранённая история трафика на этом устройстве будет удалена.</string>
     <string name="stats_reset_confirm_action">Сбросить</string>
     <string name="stats_reset_done">Статистика трафика очищена.</string>
+
+    <!-- Navigation tabs (v2) -->
+    <string name="tab_home">Главная</string>
+    <string name="tab_more">Ещё</string>
+
+    <!-- Home screen -->
+    <string name="home_protected">Защищено</string>
+    <string name="home_not_protected">Не подключено</string>
+    <string name="home_connecting">Подключение…</string>
+    <string name="home_tap_to_connect">Нажмите для подключения</string>
+    <string name="home_tap_to_disconnect">Нажмите для отключения</string>
+    <string name="home_networks_pill_multi">%1$s · %2$d</string>
+    <string name="home_networks_pill_none">Добавить сеть</string>
+    <string name="home_exit_nodes_title">Выходные узлы</string>
+    <string name="home_exit_auto">Авто (быстрейший)</string>
+    <string name="home_exit_auto_sub_active">Используется %1$s</string>
+    <string name="home_exit_auto_sub_idle">Автовыбор лучшего узла</string>
+    <string name="home_exit_active_badge">Активен</string>
+    <string name="home_exit_offline">Недоступен</string>
+    <string name="home_exit_rtt_ms">%1$d мс</string>
+    <string name="exit_path_direct">Напрямую</string>
+    <string name="exit_path_via">через %1$s</string>
+    <string name="exit_loss_pct">потери %1$d%%</string>
+    <string name="home_exit_connect_hint">Подключитесь для измерения пинга и смены выхода</string>
+    <string name="home_no_exits_yet">Поиск выходных узлов…</string>
+    <string name="home_onboarding_title">Подключитесь к сети Dabula</string>
+    <string name="home_onboarding_body">Отсканируйте QR-код, выданный вашим шлюзом. Можно добавить до 8 сетей.</string>
+    <string name="home_onboarding_paste_or_gallery">Вставить или из галереи</string>
+    <string name="home_exit_switched">Выход переключён на %1$s</string>
+    <string name="home_exit_switched_auto">Включён автовыбор выхода</string>
+    <string name="home_connect_to_switch_exit">Подключите VPN для смены выхода</string>
+    <string name="home_exit_group_button">Группа</string>
+    <string name="home_exit_group_button_count">Группа (%1$d/%2$d)</string>
+    <string name="home_exit_auto_group_sub">Используется %1$s · %2$d из %3$d</string>
+    <string name="home_exit_auto_group_idle">Авто среди %1$d выбранных</string>
+    <string name="home_exit_not_in_group">Вне группы</string>
+    <string name="exit_group_sheet_title">Группа выходов</string>
+    <string name="exit_group_sheet_subtitle">Автовыбор и failover используют только отмеченные узлы. Остальные продолжают работать как узлы и релеи Nebula.</string>
+    <string name="exit_group_select_all">Выбрать все</string>
+    <string name="exit_group_clear">Сбросить</string>
+    <string name="exit_group_saved_all">Группа выходов: все узлы</string>
+    <string name="exit_group_saved_subset">Группа выходов обновлена (выбрано: %1$d)</string>
+    <string name="exit_group_select_at_least_one">Выберите хотя бы один узел или нажмите «Выбрать все»</string>
+
+    <!-- Smart QR Replace -->
+    <string name="qr_replace_title">Обновить существующую сеть?</string>
+    <string name="qr_replace_message">Этот QR относится к сети «%1$s». Обновить ключи и сертификат, сохранив название сети и правила для приложений?</string>
+    <string name="qr_replace_ip_change">\n\nVPN IP: %1$s → %2$s</string>
+    <string name="qr_replace_positive">Обновить «%1$s»</string>
+    <string name="qr_replace_add_new">Добавить как новую</string>
+    <string name="qr_replaced_toast">Сеть «%1$s» обновлена</string>
+
+    <!-- Apps redesign -->
+    <string name="apps_filter_all">Все</string>
+    <string name="apps_filter_modified">Настроенные (%1$d)</string>
+    <string name="apps_filter_vpn">Через VPN (%1$d)</string>
+    <string name="apps_filter_direct">Напрямую</string>
+    <string name="apps_filter_custom">Свой выход</string>
+    <string name="apps_badge_vpn">VPN</string>
+    <string name="apps_badge_direct">Напрямую</string>
+    <string name="apps_badge_custom_count">%1$d выхода</string>
+    <string name="apps_menu_system">Системные приложения</string>
+    <string name="apps_menu_whitelist">Белый список (VPN только для выбранных)</string>
+    <string name="apps_whitelist_banner">Режим белого списка: через VPN идут только выбранные приложения</string>
+    <string name="apps_whitelist_disable">Отключить</string>
+    <string name="apps_sheet_option_default_title">VPN по умолчанию</string>
+    <string name="apps_sheet_option_default_sub">Идёт через основной выход на Главной</string>
+    <string name="apps_sheet_option_direct_title">Напрямую (в обход VPN)</string>
+    <string name="apps_sheet_option_direct_sub">В обход VPN-туннеля (нажмите «Применить» после выбора)</string>
+    <string name="apps_sheet_option_custom_title">Свой выходной узел</string>
+    <string name="apps_sheet_option_custom_sub">Применяется сразу без переподключения</string>
+    <string name="apps_sheet_custom_requires_q">Требуется Android 10 или новее</string>
+    <string name="apps_sheet_any_exit_on_network">Авто в этой сети</string>
+    <string name="apps_sheet_save">Сохранить</string>
+    <string name="apps_pending_changes_one">1 изменение обхода не применено</string>
+    <string name="apps_pending_changes_many">Не применено изменений обхода: %1$d</string>
+    <string name="apps_pending_apply">Применить</string>
+    <string name="apps_pending_undo">Отменить</string>
+    <string name="apps_leave_pending_title">Применить изменения обхода?</string>
+    <string name="apps_leave_pending_message">Есть неприменённые изменения обхода VPN. Применение ненадолго переподключит туннель.</string>
+    <string name="apps_leave_apply">Применить</string>
+    <string name="apps_leave_discard">Отменить</string>
+    <string name="apps_route_updated_live">Маршрут обновлён</string>
+
+    <!-- More, Logs, WebTool -->
+    <string name="more_section_network">Сеть и топология</string>
+    <string name="more_section_diagnostics">Диагностика и расширенные</string>
+    <string name="more_networks_title">Сети</string>
+    <string name="more_networks_subtitle">Активно: %1$d · всего: %2$d</string>
+    <string name="more_map_title">Карта сети</string>
+    <string name="more_map_subtitle">Топология узлов и матрица пиров</string>
+    <string name="more_logs_title">Логи в реальном времени</string>
+    <string name="more_logs_subtitle">Записей в буфере: %1$d</string>
+    <string name="more_logs_empty">Логов пока нет. Подключите VPN для просмотра логов.</string>
+    <string name="more_logs_copy">Копировать</string>
+    <string name="more_logs_share">Поделиться</string>
+    <string name="more_logs_clear">Очистить</string>
+    <string name="more_logs_copied">Логи скопированы</string>
+    <string name="more_web_panel_title">Расширенная веб-панель (:4288)</string>
+    <string name="more_web_panel_subtitle">CIDR-маршруты, failover, выдача QR для телефонов</string>
+    <string name="more_info_tun_ip">TUN IP: %1$s</string>
+    <string name="more_info_version">Dabula v%1$s</string>
+    <string name="more_info_uid_routing_ok">Свои exit для приложений: поддерживаются</string>
+    <string name="more_info_uid_routing_no">Свои exit для приложений: нужен Android 10+</string>
+    <string name="more_load_test_title">Тест нагрузки выходов</string>
+    <string name="more_load_test_subtitle">Замер реальной скорости, внешнего IP и стабильности по узлам</string>
+    <string name="load_test_sheet_title">Тест нагрузки выходов</string>
+    <string name="load_test_sheet_subtitle">Гоняет изолированный тестовый трафик через выбранные выходы, не мешая приложениям.</string>
+    <string name="load_test_mode_active">Активный (2 МБ)</string>
+    <string name="load_test_mode_all">Все выходы (по 1 МБ)</string>
+    <string name="load_test_mode_sustained">Стресс 30 с (активный)</string>
+    <string name="load_test_start">Запустить</string>
+    <string name="load_test_running">Идёт тестирование…</string>
+    <string name="load_test_connect_first">Сначала подключите VPN для запуска теста.</string>
+    <string name="load_test_empty">Выберите режим и нажмите «Запустить» для проверки реальной скорости и внешних IP.</string>
+    <string name="load_test_copy">Копировать</string>
+    <string name="load_test_copied">Отчёт скопирован</string>
+    <string name="networks_expiry_expired">Сертификат истёк</string>
+    <string name="networks_expiry_soon">Истекает через %1$d дн.</string>
 </resources>

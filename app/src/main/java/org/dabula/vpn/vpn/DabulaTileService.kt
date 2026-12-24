@@ -1,5 +1,6 @@
 package org.dabula.vpn.vpn
 
+import android.annotation.SuppressLint
 import android.app.PendingIntent
 import android.content.Intent
 import android.net.VpnService
@@ -40,14 +41,19 @@ class DabulaTileService : TileService() {
                 )
                 startActivityAndCollapse(pi)
             } else {
-                @Suppress("DEPRECATION")
-                startActivityAndCollapse(launchIntent)
+                startActivityAndCollapseLegacy(launchIntent)
             }
             return
         }
 
         DabulaVpnService.start(this)
         syncTile()
+    }
+
+    @Suppress("DEPRECATION")
+    @SuppressLint("StartActivityAndCollapseDeprecated")
+    private fun startActivityAndCollapseLegacy(launchIntent: Intent) {
+        startActivityAndCollapse(launchIntent)
     }
 
     private fun syncTile() {
@@ -57,7 +63,9 @@ class DabulaTileService : TileService() {
             state.running || state.connecting -> Tile.STATE_ACTIVE
             else -> Tile.STATE_INACTIVE
         }
-        val activeExit = state.activeExit.ifBlank { getString(R.string.active_exit_auto) }
+        val activeExit = state.activeExitName
+            .ifBlank { state.activeExit }
+            .ifBlank { getString(R.string.active_exit_auto) }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             tile.subtitle = when {
                 state.connecting -> getString(R.string.status_connecting)

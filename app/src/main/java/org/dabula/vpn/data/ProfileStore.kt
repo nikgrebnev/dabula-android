@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import org.dabula.vpn.model.AppNetworkRoute
+import org.dabula.vpn.model.ExitEntry
 import org.dabula.vpn.model.NetworkIdGenerator
 import org.dabula.vpn.model.ProfileSummary
 import org.dabula.vpn.model.ResolvedAppRoute
@@ -208,6 +209,132 @@ object MultiNetworkStorage {
 
         val nextDefault = normalizeDefaultNetworkId(updated, defaultNetworkId)
         return updated.toList() to nextDefault
+    }
+
+    fun normalizeCachedExits(exits: List<ExitEntry>): List<ExitEntry> {
+        val seenIps = hashSetOf<String>()
+        return buildList {
+            for (exit in exits) {
+                val cleanIp = exit.ip.trim()
+                if (cleanIp.isEmpty() || !seenIps.add(cleanIp)) continue
+                add(ExitEntry(ip = cleanIp, name = exit.name.trim()))
+            }
+        }
+    }
+
+    fun replaceNetworkQr(
+        networks: List<StoredNetworkProfile>,
+        networkId: String,
+        newQr: String,
+        summary: ProfileSummary?
+    ): Pair<List<StoredNetworkProfile>, StoredNetworkProfile?> {
+        val cleanId = networkId.trim()
+        val cleanQr = newQr.trim()
+        if (cleanId.isEmpty() || cleanQr.isEmpty()) {
+            return networks to null
+        }
+        val idx = networks.indexOfFirst { it.id == cleanId }
+        if (idx < 0) {
+            return networks to null
+        }
+        val existing = networks[idx]
+        val updatedProfile = if (summary != null) {
+            val summaryExits = normalizeCachedExits(summary.exits)
+            existing.copy(
+                qr = cleanQr,
+                vpnIp = summary.vpnIp.trim(),
+                certName = summary.name.trim(),
+                expiresAtEpochSec = summary.notAfter,
+                cachedExits = summaryExits.ifEmpty { existing.cachedExits }
+            )
+        } else {
+            existing.copy(qr = cleanQr)
+        }
+        val updated = networks.toMutableList()
+        updated[idx] = updatedProfile
+        return updated.toList() to updatedProfile
+    }
+
+    fun replaceNetworkQr(
+        state: MultiNetworkState,
+        networkId: String,
+        newQr: String,
+        summary: ProfileSummary?
+    ): Pair<MultiNetworkState, StoredNetworkProfile?> {
+        val (updatedNetworks, replaced) = replaceNetworkQr(
+            networks = state.networks,
+            networkId = networkId,
+            newQr = newQr,
+            summary = summary
+        )
+        return state.copy(networks = updatedNetworks) to replaced
+    }
+
+    fun updateCachedExits(
+        networks: List<StoredNetworkProfile>,
+        networkId: String,
+        exits: List<ExitEntry>
+    ): Pair<List<StoredNetworkProfile>, Boolean> {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return networks to false
+        val idx = networks.indexOfFirst { it.id == cleanId }
+        if (idx < 0) return networks to false
+        val existing = networks[idx]
+        val normalized = normalizeCachedExits(exits)
+        val existingPairs = existing.cachedExits.map { it.ip.trim() to it.name.trim() }
+        val nextPairs = normalized.map { it.ip to it.name }
+        if (existingPairs == nextPairs) {
+            return networks to false
+        }
+        val updated = networks.toMutableList()
+        updated[idx] = existing.copy(cachedExits = normalized)
+        return updated.toList() to true
+    }
+
+    fun normalizeExitPool(exits: List<String>): List<String> {
+        return exits.asSequence()
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+            .distinct()
+            .toList()
+    }
+
+    fun setPreferredExit(
+        networks: List<StoredNetworkProfile>,
+        networkId: String,
+        exitIp: String
+    ): Pair<List<StoredNetworkProfile>, Boolean> {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return networks to false
+        val idx = networks.indexOfFirst { it.id == cleanId }
+        if (idx < 0) return networks to false
+        val cleanExit = exitIp.trim()
+        val existing = networks[idx]
+        if (existing.preferredExitIp == cleanExit) {
+            return networks to true
+        }
+        val updated = networks.toMutableList()
+        updated[idx] = existing.copy(preferredExitIp = cleanExit)
+        return updated.toList() to true
+    }
+
+    fun setExitPool(
+        networks: List<StoredNetworkProfile>,
+        networkId: String,
+        exits: List<String>
+    ): Pair<List<StoredNetworkProfile>, Boolean> {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return networks to false
+        val idx = networks.indexOfFirst { it.id == cleanId }
+        if (idx < 0) return networks to false
+        val normalized = normalizeExitPool(exits)
+        val existing = networks[idx]
+        if (existing.exitPool == normalized) {
+            return networks to true
+        }
+        val updated = networks.toMutableList()
+        updated[idx] = existing.copy(exitPool = normalized)
+        return updated.toList() to true
     }
 
     fun remapRouteOnNetworkRemoved(
@@ -457,6 +584,86 @@ class ProfileStore private constructor(context: Context) {
     }
 
     @Synchronized
+    fun replaceNetworkQr(
+        networkId: String,
+        newQr: String,
+        summary: ProfileSummary?
+    ): StoredNetworkProfile? {
+        val storePrefs = requirePrefs()
+        ensureMigratedLocked()
+        val current = loadNetworks()
+        val (updated, replaced) = MultiNetworkStorage.replaceNetworkQr(
+            networks = current,
+            networkId = networkId,
+            newQr = newQr,
+            summary = summary
+        )
+        if (replaced == null) return null
+
+        val currentDefault = storePrefs.getString(KEY_DEFAULT_NETWORK_ID, null)
+        val editor = storePrefs.edit()
+            .putString(KEY_NETWORKS_JSON, StoredNetworkProfile.listToJson(updated))
+        syncLegacyQrToEditor(editor, updated, currentDefault)
+        editor.apply()
+        return replaced
+    }
+
+    @Synchronized
+    fun updateCachedExits(networkId: String, exits: List<ExitEntry>) {
+        val storePrefs = prefs ?: return
+        ensureMigratedLocked()
+        val current = loadNetworks()
+        val (updated, changed) = MultiNetworkStorage.updateCachedExits(current, networkId, exits)
+        if (!changed) return
+        storePrefs.edit()
+            .putString(KEY_NETWORKS_JSON, StoredNetworkProfile.listToJson(updated))
+            .apply()
+    }
+
+    @Synchronized
+    fun setPreferredExit(networkId: String, exitIp: String): Boolean {
+        val storePrefs = prefs ?: return false
+        ensureMigratedLocked()
+        val current = loadNetworks()
+        val (updated, found) = MultiNetworkStorage.setPreferredExit(current, networkId, exitIp)
+        if (!found) return false
+        if (updated != current) {
+            storePrefs.edit()
+                .putString(KEY_NETWORKS_JSON, StoredNetworkProfile.listToJson(updated))
+                .apply()
+        }
+        return true
+    }
+
+    @Synchronized
+    fun setExitPool(networkId: String, exits: List<String>): Boolean {
+        val storePrefs = prefs ?: return false
+        ensureMigratedLocked()
+        val current = loadNetworks()
+        val (updated, found) = MultiNetworkStorage.setExitPool(current, networkId, exits)
+        if (!found) return false
+        if (updated != current) {
+            storePrefs.edit()
+                .putString(KEY_NETWORKS_JSON, StoredNetworkProfile.listToJson(updated))
+                .apply()
+        }
+        return true
+    }
+
+    @Synchronized
+    fun findMatchingNetwork(qr: String, summary: ProfileSummary?): StoredNetworkProfile? {
+        ensureMigratedLocked()
+        val networks = loadNetworks()
+        val defaultId = getDefaultNetworkId().orEmpty()
+        return QrPayloadMatcher.findMatchingProfile(
+            existing = networks,
+            newQr = qr,
+            newSummary = summary,
+            defaultNetworkId = defaultId
+        )
+    }
+
+    @Synchronized
     fun renameNetwork(networkId: String, newName: String) {
         requirePrefs()
         val cleanId = networkId.trim()
@@ -597,6 +804,7 @@ class ProfileStore private constructor(context: Context) {
             ?: "net-1"
         val existing = currentNetworks.firstOrNull { it.id == targetId }
         val certName = summary?.name?.trim().orEmpty()
+        val summaryExits = MultiNetworkStorage.normalizeCachedExits(summary?.exits.orEmpty())
         val profile = StoredNetworkProfile(
             id = targetId,
             name = existing?.name?.takeIf { it.isNotBlank() }
@@ -607,7 +815,8 @@ class ProfileStore private constructor(context: Context) {
             certName = certName,
             expiresAtEpochSec = summary?.notAfter ?: 0L,
             addedAtEpochMs = existing?.addedAtEpochMs?.takeIf { it > 0L }
-                ?: System.currentTimeMillis()
+                ?: System.currentTimeMillis(),
+            cachedExits = summaryExits.ifEmpty { existing?.cachedExits.orEmpty() }
         )
         val (updated, nextDefault) = MultiNetworkStorage.addOrUpdateNetwork(
             networks = currentNetworks,

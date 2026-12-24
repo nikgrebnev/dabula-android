@@ -1,5 +1,6 @@
 package org.dabula.vpn
 
+import org.dabula.vpn.data.MultiNetworkState
 import org.dabula.vpn.data.MultiNetworkStorage
 import org.dabula.vpn.model.AppNetworkRoute
 import org.dabula.vpn.model.ExitEntry
@@ -8,6 +9,7 @@ import org.dabula.vpn.model.MultiNodeConfigBuilder
 import org.dabula.vpn.model.MultiNodeStatus
 import org.dabula.vpn.model.NetworkIdGenerator
 import org.dabula.vpn.model.NetworkRuntimeStatus
+import org.dabula.vpn.model.ProfileSummary
 import org.dabula.vpn.model.ResolvedAppRoute
 import org.dabula.vpn.model.StoredNetworkProfile
 import org.dabula.vpn.vpn.VpnStateBus
@@ -440,5 +442,242 @@ class MultiNetworkModelsTest {
         assertNull(NetworkRuntimeStatus.parseLoopbackPort("localhost:51234"))
         assertEquals(51234, NetworkRuntimeStatus.parseLoopbackPort("127.0.0.1:51234"))
         assertEquals(51234, NetworkRuntimeStatus.parseLoopbackPort("http://127.0.0.1:51234"))
+    }
+
+    @Test
+    fun storedNetworkProfileRoundTripsCachedExitsAndHandlesLegacyJson() {
+        val profile = StoredNetworkProfile(
+            id = "net-1",
+            name = "Home Mesh",
+            qr = "dabula1:sample-payload-1",
+            enabled = true,
+            vpnIp = "10.100.0.2",
+            certName = "phone-home",
+            expiresAtEpochSec = 1760000000L,
+            addedAtEpochMs = 1700000000000L,
+            cachedExits = listOf(
+                ExitEntry(ip = "10.100.0.10", name = "Exit-DE-1"),
+                ExitEntry(ip = "10.100.0.11", name = "Exit-NL-1")
+            )
+        )
+
+        val roundTripped = StoredNetworkProfile.fromJson(profile.toJson())
+        assertEquals(profile, roundTripped)
+        assertEquals(2, roundTripped.cachedExits.size)
+        assertEquals("Exit-DE-1", roundTripped.cachedExits[0].name)
+
+        val legacyJson = """
+            {
+              "id": "net-1",
+              "name": "Home Mesh",
+              "qr": "dabula1:legacy",
+              "enabled": true,
+              "vpn_ip": "10.100.0.2",
+              "cert_name": "phone-home",
+              "expires_at_epoch_sec": 1760000000,
+              "added_at_epoch_ms": 1700000000000
+            }
+        """.trimIndent()
+        val legacyParsed = StoredNetworkProfile.fromJson(legacyJson)
+        assertTrue(legacyParsed.cachedExits.isEmpty())
+    }
+
+    @Test
+    fun replaceNetworkQrPreservesNameEnabledDefaultAndAppRoutes() {
+        val initialState = MultiNetworkState(
+            networks = listOf(
+                StoredNetworkProfile(
+                    id = "net-1",
+                    name = "Home Mesh",
+                    qr = "dabula1:old-qr",
+                    enabled = false,
+                    vpnIp = "10.100.0.2",
+                    certName = "phone-old",
+                    expiresAtEpochSec = 1700000000L,
+                    addedAtEpochMs = 1690000000000L,
+                    cachedExits = listOf(ExitEntry(ip = "10.100.0.10", name = "Exit-DE-1"))
+                ),
+                StoredNetworkProfile(
+                    id = "net-2",
+                    name = "Work Mesh",
+                    qr = "dabula1:work-qr",
+                    enabled = true,
+                    vpnIp = "10.200.0.2"
+                )
+            ),
+            defaultNetworkId = "net-2",
+            appRoutes = mapOf(
+                "com.example.browser" to AppNetworkRoute(
+                    networkId = "net-1",
+                    exits = listOf("10.100.0.10")
+                )
+            )
+        )
+
+        val newSummary = ProfileSummary(
+            version = 1,
+            name = "phone-reissued",
+            vpnIp = "10.100.0.9",
+            issuer = "gateway-1",
+            notBefore = 1710000000L,
+            notAfter = 1780000000L,
+            lighthouses = listOf("10.100.0.1"),
+            exits = listOf(ExitEntry(ip = "10.100.0.12", name = "Exit-FI-1"))
+        )
+
+        val (updatedState, replaced) = MultiNetworkStorage.replaceNetworkQr(
+            state = initialState,
+            networkId = "net-1",
+            newQr = "dabula1:new-qr",
+            summary = newSummary
+        )
+
+        assertEquals("net-1", replaced!!.id)
+        assertEquals("Home Mesh", replaced.name)
+        assertFalse(replaced.enabled)
+        assertEquals("dabula1:new-qr", replaced.qr)
+        assertEquals("10.100.0.9", replaced.vpnIp)
+        assertEquals("phone-reissued", replaced.certName)
+        assertEquals(1780000000L, replaced.expiresAtEpochSec)
+        assertEquals(1690000000000L, replaced.addedAtEpochMs)
+        assertEquals(listOf(ExitEntry(ip = "10.100.0.12", name = "Exit-FI-1")), replaced.cachedExits)
+
+        assertEquals("net-2", updatedState.defaultNetworkId)
+        assertEquals(initialState.appRoutes, updatedState.appRoutes)
+
+        // When summary exits is empty, existing cachedExits is preserved.
+        val (_, replacedNoExits) = MultiNetworkStorage.replaceNetworkQr(
+            state = updatedState,
+            networkId = "net-1",
+            newQr = "dabula1:new-qr-2",
+            summary = newSummary.copy(exits = emptyList())
+        )
+        assertEquals(listOf(ExitEntry(ip = "10.100.0.12", name = "Exit-FI-1")), replacedNoExits!!.cachedExits)
+
+        // updateCachedExits persists only when (ip, name) changes.
+        val (_, changedSame) = MultiNetworkStorage.updateCachedExits(
+            networks = updatedState.networks,
+            networkId = "net-1",
+            exits = listOf(ExitEntry(ip = "10.100.0.12", name = "Exit-FI-1", healthy = false, rttMs = 42.0))
+        )
+        assertFalse(changedSame)
+
+        val (afterExits, changedNew) = MultiNetworkStorage.updateCachedExits(
+            networks = updatedState.networks,
+            networkId = "net-1",
+            exits = listOf(ExitEntry(ip = "10.100.0.15", name = "Exit-SE-1"))
+        )
+        assertTrue(changedNew)
+        assertEquals(listOf(ExitEntry(ip = "10.100.0.15", name = "Exit-SE-1")), afterExits[0].cachedExits)
+    }
+
+    @Test
+    fun storedNetworkProfileRoundTripsPreferredExitAndExitPoolWithLegacyCompat() {
+        val profile = StoredNetworkProfile(
+            id = "net-1",
+            name = "Home Mesh",
+            qr = "dabula1:sample-payload-1",
+            enabled = true,
+            preferredExitIp = "10.100.0.10",
+            exitPool = listOf("10.100.0.10", "10.100.0.11")
+        )
+        val roundTripped = StoredNetworkProfile.fromJson(profile.toJson())
+        assertEquals(profile, roundTripped)
+        assertEquals("10.100.0.10", roundTripped.preferredExitIp)
+        assertEquals(listOf("10.100.0.10", "10.100.0.11"), roundTripped.exitPool)
+
+        val legacyJson = """
+            {
+              "id": "net-legacy",
+              "name": "Legacy",
+              "qr": "dabula1:legacy",
+              "enabled": true
+            }
+        """.trimIndent()
+        val legacyParsed = StoredNetworkProfile.fromJson(legacyJson)
+        assertEquals("", legacyParsed.preferredExitIp)
+        assertTrue(legacyParsed.exitPool.isEmpty())
+    }
+
+    @Test
+    fun configBuilderIncludesPreferredExitAndAllowedExitsOnlyWhenPresent() {
+        val networks = listOf(
+            StoredNetworkProfile(
+                id = "net-1",
+                name = "Pinned",
+                qr = "dabula1:1",
+                enabled = true,
+                preferredExitIp = " 10.100.0.10 ",
+                exitPool = listOf(" 10.100.0.10 ", "10.100.0.11", "10.100.0.10", " ")
+            ),
+            StoredNetworkProfile(
+                id = "net-2",
+                name = "AutoAll",
+                qr = "dabula1:2",
+                enabled = true,
+                preferredExitIp = "   ",
+                exitPool = emptyList()
+            )
+        )
+        val root = JSONObject(
+            MultiNodeConfigBuilder.buildStartConfigJson(
+                defaultNetworkId = "net-1",
+                networks = networks
+            )
+        )
+        val outNets = root.getJSONArray("networks")
+        assertEquals(2, outNets.length())
+
+        val net1 = outNets.getJSONObject(0)
+        assertEquals("10.100.0.10", net1.getString("preferred_exit"))
+        val allowed = net1.getJSONArray("allowed_exits")
+        assertEquals(2, allowed.length())
+        assertEquals("10.100.0.10", allowed.getString(0))
+        assertEquals("10.100.0.11", allowed.getString(1))
+
+        val net2 = outNets.getJSONObject(1)
+        assertFalse(net2.has("preferred_exit"))
+        assertFalse(net2.has("allowed_exits"))
+    }
+
+    @Test
+    fun replaceNetworkQrPreservesPreferredExitAndExitPoolAndStorageUpdatesCleanly() {
+        val initial = listOf(
+            StoredNetworkProfile(
+                id = "net-1",
+                name = "Home Mesh",
+                qr = "dabula1:old-qr",
+                enabled = true,
+                preferredExitIp = "10.100.0.10",
+                exitPool = listOf("10.100.0.10", "10.100.0.12")
+            )
+        )
+        val (afterReplace, replaced) = MultiNetworkStorage.replaceNetworkQr(
+            networks = initial,
+            networkId = "net-1",
+            newQr = "dabula1:new-qr",
+            summary = null
+        )
+        assertEquals("10.100.0.10", replaced!!.preferredExitIp)
+        assertEquals(listOf("10.100.0.10", "10.100.0.12"), replaced.exitPool)
+
+        val (afterPin, pinFound) = MultiNetworkStorage.setPreferredExit(afterReplace, "net-1", " 10.100.0.15 ")
+        assertTrue(pinFound)
+        assertEquals("10.100.0.15", afterPin[0].preferredExitIp)
+
+        val (_, missingFound) = MultiNetworkStorage.setPreferredExit(afterPin, "net-unknown", "10.100.0.1")
+        assertFalse(missingFound)
+
+        val (afterPool, poolFound) = MultiNetworkStorage.setExitPool(
+            afterPin,
+            "net-1",
+            listOf(" 10.100.0.20 ", "", "10.100.0.21", "10.100.0.20")
+        )
+        assertTrue(poolFound)
+        assertEquals(listOf("10.100.0.20", "10.100.0.21"), afterPool[0].exitPool)
+
+        val (afterClearPool, clearFound) = MultiNetworkStorage.setExitPool(afterPool, "net-1", emptyList())
+        assertTrue(clearFound)
+        assertTrue(afterClearPool[0].exitPool.isEmpty())
     }
 }

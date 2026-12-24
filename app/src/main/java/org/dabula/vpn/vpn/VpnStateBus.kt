@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.dabula.vpn.model.LiveStatsSnapshot
 import org.dabula.vpn.model.MultiNodeStatus
+import org.dabula.vpn.model.SplitMode
 import org.dabula.vpn.model.VpnRuntimeState
 
 object VpnStateBus {
@@ -29,6 +30,33 @@ object VpnStateBus {
     private val _liveStatsWindowSec = MutableStateFlow(60)
     val liveStatsWindowSec: StateFlow<Int> = _liveStatsWindowSec.asStateFlow()
 
+    private val _pinnedExits = MutableStateFlow<Map<String, String>>(emptyMap())
+    val pinnedExits: StateFlow<Map<String, String>> = _pinnedExits.asStateFlow()
+
+    private val _appliedSplitConfig = MutableStateFlow<Pair<SplitMode, Set<String>>?>(null)
+    val appliedSplitConfig: StateFlow<Pair<SplitMode, Set<String>>?> = _appliedSplitConfig.asStateFlow()
+
+    private val _uiForeground = MutableStateFlow(false)
+    val uiForeground: StateFlow<Boolean> = _uiForeground.asStateFlow()
+
+    private val _loadTestRunning = MutableStateFlow(false)
+    val loadTestRunning: StateFlow<Boolean> = _loadTestRunning.asStateFlow()
+
+    private val _lastLoadTestJson = MutableStateFlow<String?>(null)
+    val lastLoadTestJson: StateFlow<String?> = _lastLoadTestJson.asStateFlow()
+
+    fun setUiForeground(foreground: Boolean) {
+        _uiForeground.value = foreground
+    }
+
+    fun setLoadTestRunning(running: Boolean) {
+        _loadTestRunning.value = running
+    }
+
+    fun setLastLoadTestJson(json: String?) {
+        _lastLoadTestJson.value = json
+    }
+
     fun updateState(transform: (VpnRuntimeState) -> VpnRuntimeState) {
         _state.update(transform)
     }
@@ -43,6 +71,43 @@ object VpnStateBus {
 
     fun selectNetwork(networkId: String?) {
         _selectedNetworkId.value = networkId?.trim()?.takeIf { it.isNotEmpty() }
+    }
+
+    fun setPinnedExit(networkId: String, exitIp: String) {
+        val cleanNetId = networkId.trim()
+        if (cleanNetId.isEmpty()) return
+        val cleanExitIp = exitIp.trim()
+        _pinnedExits.update { current ->
+            if (cleanExitIp.isEmpty()) {
+                current - cleanNetId
+            } else {
+                current + (cleanNetId to cleanExitIp)
+            }
+        }
+    }
+
+    fun setPinnedExits(pins: Map<String, String>) {
+        val normalized = linkedMapOf<String, String>()
+        for ((netId, exitIp) in pins) {
+            val cleanNetId = netId.trim()
+            val cleanExitIp = exitIp.trim()
+            if (cleanNetId.isNotEmpty() && cleanExitIp.isNotEmpty()) {
+                normalized[cleanNetId] = cleanExitIp
+            }
+        }
+        _pinnedExits.value = normalized.toMap()
+    }
+
+    fun clearPinnedExits() {
+        _pinnedExits.value = emptyMap()
+    }
+
+    fun setAppliedSplitConfig(mode: SplitMode, packages: Set<String>) {
+        _appliedSplitConfig.value = mode to packages.toSet()
+    }
+
+    fun clearAppliedSplitConfig() {
+        _appliedSplitConfig.value = null
     }
 
     fun setLiveStatsWindowSec(sec: Int) {
@@ -67,5 +132,9 @@ object VpnStateBus {
             }
             next
         }
+    }
+
+    fun clearLogs() {
+        _logs.value = emptyList()
     }
 }

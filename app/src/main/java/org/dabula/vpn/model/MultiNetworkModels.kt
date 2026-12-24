@@ -12,7 +12,10 @@ data class StoredNetworkProfile(
     val vpnIp: String = "",
     val certName: String = "",
     val expiresAtEpochSec: Long = 0L,
-    val addedAtEpochMs: Long = 0L
+    val addedAtEpochMs: Long = 0L,
+    val cachedExits: List<ExitEntry> = emptyList(),
+    val preferredExitIp: String = "",
+    val exitPool: List<String> = emptyList()
 ) {
     fun toJsonObject(): JSONObject {
         return JSONObject().apply {
@@ -24,6 +27,26 @@ data class StoredNetworkProfile(
             put("cert_name", certName.trim())
             put("expires_at_epoch_sec", expiresAtEpochSec)
             put("added_at_epoch_ms", addedAtEpochMs)
+            val exitsArr = JSONArray()
+            for (exit in cachedExits) {
+                val cleanIp = exit.ip.trim()
+                if (cleanIp.isEmpty()) continue
+                exitsArr.put(
+                    JSONObject().apply {
+                        put("ip", cleanIp)
+                        put("name", exit.name.trim())
+                    }
+                )
+            }
+            put("cached_exits", exitsArr)
+            put("preferred_exit", preferredExitIp.trim())
+            val poolArr = JSONArray()
+            exitPool.asSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .forEach { poolArr.put(it) }
+            put("exit_pool", poolArr)
         }
     }
 
@@ -31,6 +54,38 @@ data class StoredNetworkProfile(
 
     companion object {
         fun fromJson(obj: JSONObject): StoredNetworkProfile {
+            val cachedExitsArr = obj.optJSONArray("cached_exits")
+            val cachedExits = if (cachedExitsArr != null) {
+                buildList(cachedExitsArr.length()) {
+                    for (i in 0 until cachedExitsArr.length()) {
+                        val item = cachedExitsArr.optJSONObject(i) ?: continue
+                        val ip = item.optString("ip", "").trim()
+                        if (ip.isEmpty()) continue
+                        add(
+                            ExitEntry(
+                                ip = ip,
+                                name = item.optString("name", "").trim()
+                            )
+                        )
+                    }
+                }
+            } else {
+                emptyList()
+            }
+            val exitPoolArr = obj.optJSONArray("exit_pool")
+            val exitPool = if (exitPoolArr != null) {
+                val seen = hashSetOf<String>()
+                buildList(exitPoolArr.length()) {
+                    for (i in 0 until exitPoolArr.length()) {
+                        val ip = exitPoolArr.optString(i, "").trim()
+                        if (ip.isNotEmpty() && seen.add(ip)) {
+                            add(ip)
+                        }
+                    }
+                }
+            } else {
+                emptyList()
+            }
             return StoredNetworkProfile(
                 id = obj.optString("id", "").trim(),
                 name = obj.optString("name", "").trim(),
@@ -39,7 +94,10 @@ data class StoredNetworkProfile(
                 vpnIp = obj.optString("vpn_ip", "").trim(),
                 certName = obj.optString("cert_name", "").trim(),
                 expiresAtEpochSec = obj.optLong("expires_at_epoch_sec", 0L),
-                addedAtEpochMs = obj.optLong("added_at_epoch_ms", 0L)
+                addedAtEpochMs = obj.optLong("added_at_epoch_ms", 0L),
+                cachedExits = cachedExits,
+                preferredExitIp = obj.optString("preferred_exit", "").trim(),
+                exitPool = exitPool
             )
         }
 
@@ -339,12 +397,27 @@ object MultiNodeConfigBuilder {
         for (network in activeNetworks) {
             val id = network.id.trim()
             val name = network.name.trim().ifEmpty { id }
+            val preferredExit = network.preferredExitIp.trim()
+            val allowedExits = network.exitPool
+                .asSequence()
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .distinct()
+                .toList()
             networksArray.put(
                 JSONObject().apply {
                     put("id", id)
                     put("name", name)
                     put("qr", network.qr.trim())
                     put("primary", id == effectiveDefaultId)
+                    if (preferredExit.isNotEmpty()) {
+                        put("preferred_exit", preferredExit)
+                    }
+                    if (allowedExits.isNotEmpty()) {
+                        val allowedArr = JSONArray()
+                        allowedExits.forEach { allowedArr.put(it) }
+                        put("allowed_exits", allowedArr)
+                    }
                 }
             )
         }

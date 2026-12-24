@@ -1,13 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <menu xmlns:android="http://schemas.android.com/apk/res/android">
     <item
-        android:id="@+id/nav_vpn"
-        android:icon="@drawable/ic_tab_vpn"
-        android:title="@string/tab_vpn" />
-    <item
-        android:id="@+id/nav_map"
-        android:icon="@drawable/ic_tab_map"
-        android:title="@string/tab_map" />
+        android:id="@+id/nav_home"
+        android:icon="@drawable/ic_tab_home"
+        android:title="@string/tab_home" />
     <item
         android:id="@+id/nav_apps"
         android:icon="@drawable/ic_tab_apps"
@@ -16,4 +12,8 @@
         android:id="@+id/nav_stats"
         android:icon="@drawable/ic_tab_stats"
         android:title="@string/tab_stats" />
+    <item
+        android:id="@+id/nav_more"
+        android:icon="@drawable/ic_tab_more"
+        android:title="@string/tab_more" />
 </menu>

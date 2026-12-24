@@ -96,7 +96,7 @@
     <string name="networks_button_multi">%1$s · %2$d</string>
     <string name="networks_dialog_title">Networks</string>
     <string name="networks_empty">No networks added yet.</string>
-    <string name="networks_add_scan_qr">+ Add network (Scan QR)</string>
+    <string name="networks_add_scan_qr">Add network (Scan QR)</string>
     <string name="network_default_badge">Default</string>
     <string name="network_set_default">Set Default</string>
     <string name="network_rename">Rename</string>
@@ -155,4 +155,123 @@
     <string name="stats_reset_confirm_message">This clears all recorded traffic history on this device.</string>
     <string name="stats_reset_confirm_action">Reset</string>
     <string name="stats_reset_done">Traffic stats cleared.</string>
+
+    <!-- Navigation tabs (v2) -->
+    <string name="tab_home">Home</string>
+    <string name="tab_more">More</string>
+
+    <!-- Home screen -->
+    <string name="home_protected">Protected</string>
+    <string name="home_not_protected">Not connected</string>
+    <string name="home_connecting">Connecting…</string>
+    <string name="home_tap_to_connect">Tap to connect</string>
+    <string name="home_tap_to_disconnect">Tap to disconnect</string>
+    <string name="home_networks_pill_multi">%1$s · %2$d</string>
+    <string name="home_networks_pill_none">Add network</string>
+    <string name="home_exit_nodes_title">Exit nodes</string>
+    <string name="home_exit_auto">Auto (Fastest)</string>
+    <string name="home_exit_auto_sub_active">Using %1$s</string>
+    <string name="home_exit_auto_sub_idle">Automatic best healthy exit</string>
+    <string name="home_exit_active_badge">Active</string>
+    <string name="home_exit_offline">Offline</string>
+    <string name="home_exit_rtt_ms">%1$d ms</string>
+    <string name="exit_path_direct">Direct</string>
+    <string name="exit_path_via">via %1$s</string>
+    <string name="exit_loss_pct">loss %1$d%%</string>
+    <string name="home_exit_connect_hint">Connect to measure latency and switch exits</string>
+    <string name="home_no_exits_yet">Waiting for exit nodes…</string>
+    <string name="home_onboarding_title">Connect to your Dabula network</string>
+    <string name="home_onboarding_body">Scan a QR code issued by your gateway to get started. You can add up to 8 networks.</string>
+    <string name="home_onboarding_paste_or_gallery">Paste or pick image</string>
+    <string name="home_exit_switched">Switched exit to %1$s</string>
+    <string name="home_exit_switched_auto">Switched to Auto exit</string>
+    <string name="home_connect_to_switch_exit">Connect VPN to switch exits</string>
+    <string name="home_exit_group_button">Group</string>
+    <string name="home_exit_group_button_count">Group (%1$d/%2$d)</string>
+    <string name="home_exit_auto_group_sub">Using %1$s · %2$d of %3$d</string>
+    <string name="home_exit_auto_group_idle">Auto among %1$d selected exits</string>
+    <string name="home_exit_not_in_group">Not in group</string>
+    <string name="exit_group_sheet_title">Exit group</string>
+    <string name="exit_group_sheet_subtitle">Auto mode and failover use only checked exits. Unchecked hosts stay active as Nebula relays and mesh peers.</string>
+    <string name="exit_group_select_all">Select all</string>
+    <string name="exit_group_clear">Clear</string>
+    <string name="exit_group_saved_all">Exit group: all exits</string>
+    <string name="exit_group_saved_subset">Exit group updated (%1$d selected)</string>
+    <string name="exit_group_select_at_least_one">Select at least one exit or tap Select all</string>
+
+    <!-- Smart QR Replace -->
+    <string name="qr_replace_title">Update existing network?</string>
+    <string name="qr_replace_message">This QR matches \"%1$s\". Update its credentials while keeping your network name and per-app rules?</string>
+    <string name="qr_replace_ip_change">\n\nVPN IP: %1$s → %2$s</string>
+    <string name="qr_replace_positive">Update \"%1$s\"</string>
+    <string name="qr_replace_add_new">Add as new</string>
+    <string name="qr_replaced_toast">Updated \"%1$s\"</string>
+
+    <!-- Apps redesign -->
+    <string name="apps_filter_all">All</string>
+    <string name="apps_filter_modified">Modified (%1$d)</string>
+    <string name="apps_filter_vpn">VPN (%1$d)</string>
+    <string name="apps_filter_direct">Direct</string>
+    <string name="apps_filter_custom">Custom exit</string>
+    <string name="apps_badge_vpn">VPN</string>
+    <string name="apps_badge_direct">Direct</string>
+    <string name="apps_badge_custom_count">%1$d exits</string>
+    <string name="apps_menu_system">Show system apps</string>
+    <string name="apps_menu_whitelist">Whitelist mode (only selected use VPN)</string>
+    <string name="apps_whitelist_banner">Whitelist mode: only selected apps route through VPN</string>
+    <string name="apps_whitelist_disable">Turn off</string>
+    <string name="apps_sheet_option_default_title">Default VPN</string>
+    <string name="apps_sheet_option_default_sub">Uses the primary exit selected on Home</string>
+    <string name="apps_sheet_option_direct_title">Direct (Bypass VPN)</string>
+    <string name="apps_sheet_option_direct_sub">Bypasses VPN tunnel (tap Apply when done)</string>
+    <string name="apps_sheet_option_custom_title">Custom exit</string>
+    <string name="apps_sheet_option_custom_sub">Applies immediately without reconnecting</string>
+    <string name="apps_sheet_custom_requires_q">Requires Android 10 or newer</string>
+    <string name="apps_sheet_any_exit_on_network">Auto on this network</string>
+    <string name="apps_sheet_save">Save</string>
+    <string name="apps_pending_changes_one">1 bypass change pending</string>
+    <string name="apps_pending_changes_many">%1$d bypass changes pending</string>
+    <string name="apps_pending_apply">Apply</string>
+    <string name="apps_pending_undo">Undo</string>
+    <string name="apps_leave_pending_title">Apply bypass changes?</string>
+    <string name="apps_leave_pending_message">You have unapplied Direct/Whitelist changes. Applying briefly reconnects the VPN tunnel.</string>
+    <string name="apps_leave_apply">Apply now</string>
+    <string name="apps_leave_discard">Discard</string>
+    <string name="apps_route_updated_live">Routing updated</string>
+
+    <!-- More, Logs, WebTool -->
+    <string name="more_section_network">Network &amp; Mesh</string>
+    <string name="more_section_diagnostics">Diagnostics &amp; Advanced</string>
+    <string name="more_networks_title">Networks</string>
+    <string name="more_networks_subtitle">%1$d active · %2$d saved</string>
+    <string name="more_map_title">Mesh Map</string>
+    <string name="more_map_subtitle">Live topology and peer matrix</string>
+    <string name="more_logs_title">Live Logs</string>
+    <string name="more_logs_subtitle">%1$d lines buffered</string>
+    <string name="more_logs_empty">No log entries yet. Connect VPN to view live engine logs.</string>
+    <string name="more_logs_copy">Copy</string>
+    <string name="more_logs_share">Share</string>
+    <string name="more_logs_clear">Clear</string>
+    <string name="more_logs_copied">Logs copied to clipboard</string>
+    <string name="more_web_panel_title">Advanced Web Panel (:4288)</string>
+    <string name="more_web_panel_subtitle">CIDR split routes, failover toggles, phone QR admin</string>
+    <string name="more_info_tun_ip">TUN IP: %1$s</string>
+    <string name="more_info_version">Dabula v%1$s</string>
+    <string name="more_info_uid_routing_ok">Per-app custom exits: Supported</string>
+    <string name="more_info_uid_routing_no">Per-app custom exits: Android 10+ required</string>
+    <string name="more_load_test_title">Exit Load Test</string>
+    <string name="more_load_test_subtitle">Measure real speed, external IP and stability per exit</string>
+    <string name="load_test_sheet_title">Exit Load Test</string>
+    <string name="load_test_sheet_subtitle">Sends isolated test traffic through selected exits without affecting your apps.</string>
+    <string name="load_test_mode_active">Active exit (2 MB)</string>
+    <string name="load_test_mode_all">All exits (1 MB each)</string>
+    <string name="load_test_mode_sustained">30s stress (active)</string>
+    <string name="load_test_start">Run test</string>
+    <string name="load_test_running">Testing exits…</string>
+    <string name="load_test_connect_first">Connect VPN first to run load test.</string>
+    <string name="load_test_empty">Select a mode and tap Run test to verify real throughput and external IPs.</string>
+    <string name="load_test_copy">Copy report</string>
+    <string name="load_test_copied">Load test report copied</string>
+    <string name="networks_expiry_expired">Certificate expired</string>
+    <string name="networks_expiry_soon">Expires in %1$d d</string>
 </resources>
