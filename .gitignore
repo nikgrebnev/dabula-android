@@ -1,5 +1,6 @@
 # Built AAR binary (rebuilt via scripts/sync-aar.sh)
 app/libs/*.aar
+app/libs/*.jar
 
 # Built APK outputs
 *.apk
