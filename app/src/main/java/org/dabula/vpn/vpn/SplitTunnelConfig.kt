@@ -18,8 +18,10 @@ object SplitTunnelConfig {
     )
 
     const val IPV6_SINKHOLE_ULA = "fd00:dab0::2"
+    const val MESH_DNS_SERVER_IP = "100.64.250.53"
 
-    fun buildTunAddressPlan(vpnIpRaw: String): TunAddressPlan {
+    @JvmOverloads
+    fun buildTunAddressPlan(vpnIpRaw: String, meshDnsEnabled: Boolean = false): TunAddressPlan {
         val vpnIp = vpnIpRaw.trim()
         require(vpnIp.isNotEmpty()) { "Profile VPN IP is missing" }
         return if (vpnIp.contains(':')) {
@@ -29,6 +31,11 @@ object SplitTunnelConfig {
                 dnsServers = listOf("2606:4700:4700::1111", "2001:4860:4860::8888")
             )
         } else {
+            val dnsServers = if (meshDnsEnabled) {
+                listOf(MESH_DNS_SERVER_IP)
+            } else {
+                listOf("1.1.1.1", "8.8.8.8")
+            }
             TunAddressPlan(
                 addresses = listOf(
                     vpnIp to 32,
@@ -38,7 +45,7 @@ object SplitTunnelConfig {
                     "0.0.0.0" to 0,
                     "::" to 0
                 ),
-                dnsServers = listOf("1.1.1.1", "8.8.8.8")
+                dnsServers = dnsServers
             )
         }
     }

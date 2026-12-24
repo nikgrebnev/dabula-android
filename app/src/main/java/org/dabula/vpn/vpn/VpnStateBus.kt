@@ -6,6 +6,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import org.dabula.vpn.model.LiveStatsSnapshot
 import org.dabula.vpn.model.MultiNodeStatus
+import org.dabula.vpn.model.NetworkSyncRuntimeStatus
 import org.dabula.vpn.model.SplitMode
 import org.dabula.vpn.model.VpnRuntimeState
 
@@ -44,6 +45,33 @@ object VpnStateBus {
 
     private val _lastLoadTestJson = MutableStateFlow<String?>(null)
     val lastLoadTestJson: StateFlow<String?> = _lastLoadTestJson.asStateFlow()
+
+    private val _syncStatusMap = MutableStateFlow<Map<String, NetworkSyncRuntimeStatus>>(emptyMap())
+    val syncStatusMap: StateFlow<Map<String, NetworkSyncRuntimeStatus>> = _syncStatusMap.asStateFlow()
+
+    fun updateSyncStatus(networkId: String, status: NetworkSyncRuntimeStatus) {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return
+        _syncStatusMap.update { current ->
+            current + (cleanId to status.copy(networkId = cleanId))
+        }
+    }
+
+    fun updateSyncStatus(
+        networkId: String,
+        transform: (NetworkSyncRuntimeStatus?) -> NetworkSyncRuntimeStatus
+    ) {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return
+        _syncStatusMap.update { current ->
+            val next = transform(current[cleanId]).copy(networkId = cleanId)
+            current + (cleanId to next)
+        }
+    }
+
+    fun clearSyncStatus() {
+        _syncStatusMap.value = emptyMap()
+    }
 
     fun setUiForeground(foreground: Boolean) {
         _uiForeground.value = foreground

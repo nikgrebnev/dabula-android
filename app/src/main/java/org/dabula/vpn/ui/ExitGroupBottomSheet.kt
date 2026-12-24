@@ -15,15 +15,21 @@ import androidx.core.content.ContextCompat
 import androidx.core.os.bundleOf
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.google.android.material.bottomsheet.BottomSheetBehavior
 import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.google.android.material.bottomsheet.BottomSheetDialogFragment
 import com.google.android.material.card.MaterialCardView
 import com.google.android.material.checkbox.MaterialCheckBox
+import com.google.android.material.chip.Chip
+import kotlinx.coroutines.launch
 import org.dabula.vpn.R
 import org.dabula.vpn.data.ProfileStore
 import org.dabula.vpn.databinding.BottomSheetExitGroupBinding
 import org.dabula.vpn.model.ExitEntry
+import org.dabula.vpn.model.SyncedExitGroupPreset
 import org.dabula.vpn.vpn.DabulaVpnService
 import org.dabula.vpn.vpn.VpnStateBus
 import kotlin.math.roundToInt
@@ -42,6 +48,9 @@ class ExitGroupBottomSheet : BottomSheetDialogFragment() {
     )
 
     private val exitRows = mutableListOf<ExitCheckboxRow>()
+    private val presetChips = mutableListOf<Pair<SyncedExitGroupPreset, Chip>>()
+    private var currentPresets: List<SyncedExitGroupPreset> = emptyList()
+    private var updatingPresetChips = false
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -120,21 +129,108 @@ class ExitGroupBottomSheet : BottomSheetDialogFragment() {
 
         populateRows(mergedExits, savedPoolSet, runtimeLive)
 
+        val initialPresets = VpnStateBus.syncStatusMap.value[networkId]?.syncedPresets
+            ?.takeIf { it.isNotEmpty() }
+            ?: store.loadSyncedPresets(networkId)
+        renderPresets(initialPresets)
+
+        viewLifecycleOwner.lifecycleScope.launch {
+            viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                VpnStateBus.syncStatusMap.collect { statusMap ->
+                    val livePresets = statusMap[networkId]?.syncedPresets
+                        ?.takeIf { it.isNotEmpty() }
+                        ?: store.loadSyncedPresets(networkId)
+                    if (livePresets != currentPresets) {
+                        renderPresets(livePresets)
+                    }
+                }
+            }
+        }
+
         binding.selectAllButton.setOnClickListener {
             for (row in exitRows) {
                 row.checkBox.isChecked = true
             }
+            syncPresetChipSelection()
         }
         binding.clearAllButton.setOnClickListener {
             for (row in exitRows) {
                 row.checkBox.isChecked = false
             }
+            syncPresetChipSelection()
         }
         binding.cancelButton.setOnClickListener {
             dismiss()
         }
         binding.saveButton.setOnClickListener {
             onSaveClicked()
+        }
+    }
+
+    private fun renderPresets(presets: List<SyncedExitGroupPreset>) {
+        val b = _binding ?: return
+        currentPresets = presets
+        val chipGroup = b.presetsChipGroup
+        chipGroup.removeAllViews()
+        presetChips.clear()
+
+        if (presets.isEmpty()) {
+            b.presetsSection.visibility = View.GONE
+            return
+        }
+
+        b.presetsSection.visibility = View.VISIBLE
+        val ctx = requireContext()
+        for (preset in presets) {
+            val chip = Chip(ctx).apply {
+                id = View.generateViewId()
+                text = ctx.getString(
+                    R.string.exit_group_preset_chip,
+                    preset.displayLabel(),
+                    preset.exits.size
+                )
+                isCheckable = true
+                isCheckedIconVisible = true
+                setOnClickListener {
+                    if (updatingPresetChips) return@setOnClickListener
+                    applyPresetSelection(preset)
+                }
+            }
+            chipGroup.addView(chip)
+            presetChips.add(preset to chip)
+        }
+        syncPresetChipSelection()
+    }
+
+    private fun applyPresetSelection(preset: SyncedExitGroupPreset) {
+        val targetSet = preset.exits.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+        for (row in exitRows) {
+            row.checkBox.isChecked = row.ip in targetSet
+        }
+        syncPresetChipSelection(preferredPresetId = preset.id)
+    }
+
+    private fun syncPresetChipSelection(preferredPresetId: String? = null) {
+        if (presetChips.isEmpty()) return
+        val checkedSet = exitRows.asSequence()
+            .filter { it.checkBox.isChecked }
+            .map { it.ip }
+            .toSet()
+        updatingPresetChips = true
+        try {
+            var matched = false
+            for ((preset, chip) in presetChips) {
+                val presetSet = preset.exits.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+                val shouldCheck = if (preferredPresetId != null) {
+                    preset.id == preferredPresetId
+                } else {
+                    !matched && presetSet.isNotEmpty() && checkedSet == presetSet
+                }
+                chip.isChecked = shouldCheck
+                if (shouldCheck) matched = true
+            }
+        } finally {
+            updatingPresetChips = false
         }
     }
 
@@ -301,6 +397,7 @@ class ExitGroupBottomSheet : BottomSheetDialogFragment() {
 
             card.setOnClickListener {
                 checkBox.isChecked = !checkBox.isChecked
+                syncPresetChipSelection()
             }
 
             container.addView(card)
@@ -345,6 +442,7 @@ class ExitGroupBottomSheet : BottomSheetDialogFragment() {
 
     override fun onDestroyView() {
         exitRows.clear()
+        presetChips.clear()
         _binding = null
         super.onDestroyView()
     }

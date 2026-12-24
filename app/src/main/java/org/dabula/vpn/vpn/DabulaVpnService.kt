@@ -31,15 +31,21 @@ import org.dabula.vpn.core.mobile.MultiNode
 import org.dabula.vpn.core.mobile.PlatformCallback
 import org.dabula.vpn.data.ProfileStore
 import org.dabula.vpn.data.StatsDatabase
+import org.dabula.vpn.model.DomainRouteMerger
 import org.dabula.vpn.model.LiveStatsSnapshot
 import org.dabula.vpn.model.MultiNodeConfigBuilder
 import org.dabula.vpn.model.MultiNodeStatus
 import org.dabula.vpn.model.NetworkRuntimeStatus
+import org.dabula.vpn.model.NetworkSyncRuntimeStatus
 import org.dabula.vpn.model.NodeStatusSnapshot
+import org.dabula.vpn.model.ProfileSummary
 import org.dabula.vpn.model.StatsDelta
+import org.dabula.vpn.model.SyncJsonParser
+import org.dabula.vpn.model.SyncedExitGroupPreset
 import org.dabula.vpn.ui.MainActivity
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.net.InetSocketAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CountDownLatch
@@ -56,6 +62,9 @@ class DabulaVpnService : VpnService() {
     }
     private val loadTestExecutor = Executors.newSingleThreadExecutor { runnable ->
         Thread(runnable, "dabula-load-test")
+    }
+    private val syncExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "dabula-sync-worker")
     }
     private val loadTestInFlight = AtomicBoolean(false)
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -119,6 +128,19 @@ class DabulaVpnService : VpnService() {
         if (destroyed || worker.isShutdown) return
         try {
             worker.execute {
+                if (!destroyed) {
+                    block()
+                }
+            }
+        } catch (_: RejectedExecutionException) {
+            // Service is shutting down.
+        }
+    }
+
+    private fun executeSyncSafely(block: () -> Unit) {
+        if (destroyed || syncExecutor.isShutdown) return
+        try {
+            syncExecutor.execute {
                 if (!destroyed) {
                     block()
                 }
@@ -192,6 +214,37 @@ class DabulaVpnService : VpnService() {
                 runLoadTestInBackground(configJson, requestedNetId)
             }
 
+            ACTION_TRIGGER_SYNC_NOW -> {
+                val requestedNetId = intent.getStringExtra(EXTRA_NETWORK_ID)?.trim()
+                executeSyncSafely { triggerSyncNowLocked(requestedNetId) }
+            }
+
+            ACTION_SET_SYNC_AUTO_APPLY -> {
+                val autoApply = intent.getBooleanExtra(EXTRA_SYNC_AUTO_APPLY, true)
+                val requestedNetId = intent.getStringExtra(EXTRA_NETWORK_ID)?.trim()
+                executeSyncSafely { setSyncAutoApplyLocked(autoApply, requestedNetId) }
+            }
+
+            ACTION_APPROVE_PENDING_SYNC -> {
+                val requestedNetId = intent.getStringExtra(EXTRA_NETWORK_ID)?.trim()
+                executeSyncSafely { approvePendingSyncLocked(requestedNetId) }
+            }
+
+            ACTION_CONFIGURE_SYNC -> {
+                val requestedNetId = intent.getStringExtra(EXTRA_NETWORK_ID)?.trim()
+                executeSyncSafely { configureSyncLocked(requestedNetId) }
+            }
+
+            ACTION_UPDATE_DOMAIN_ROUTES -> {
+                val requestedNetId = intent.getStringExtra(EXTRA_NETWORK_ID)?.trim()
+                executeSafely { pushDomainRoutesLocked(requestedNetId) }
+            }
+
+            ACTION_SET_MESH_DNS -> {
+                val enabled = intent.getBooleanExtra(EXTRA_MESH_DNS_ENABLED, false)
+                executeSafely { setMeshDnsEnabledLocked(enabled) }
+            }
+
             ACTION_REAPPLY_SPLIT -> {
                 startForegroundCompat(buildNotification(connecting = true, vpnIp = "", activeExit = ""))
                 executeSafely {
@@ -225,10 +278,12 @@ class DabulaVpnService : VpnService() {
         lastSyncedExits.clear()
         worker.shutdownNow()
         loadTestExecutor.shutdownNow()
+        syncExecutor.shutdownNow()
         loadTestInFlight.set(false)
         VpnStateBus.setLoadTestRunning(false)
         VpnStateBus.clearPinnedExits()
         VpnStateBus.clearAppliedSplitConfig()
+        VpnStateBus.clearSyncStatus()
         VpnStateBus.updateMultiNodeStatus(null)
         VpnStateBus.updateLiveStats(null)
         if (nodeToStop != null) {
@@ -389,6 +444,28 @@ class DabulaVpnService : VpnService() {
                 }
                 requestTileRefresh()
             }
+
+            override fun onConfigSynced(networkID: String, bundleSummaryJSON: String) {
+                executeSafely {
+                    handleConfigSyncedLocked(networkID, bundleSummaryJSON)
+                }
+            }
+
+            override fun onCertRenewed(
+                networkID: String,
+                newQRPayload: String,
+                notAfterEpochSec: Long
+            ) {
+                executeSafely {
+                    handleCertRenewedLocked(networkID, newQRPayload, notAfterEpochSec)
+                }
+            }
+
+            override fun onSyncPendingApproval(networkID: String, bundleSummaryJSON: String) {
+                executeSafely {
+                    handleSyncPendingApprovalLocked(networkID, bundleSummaryJSON)
+                }
+            }
         }
 
         if (destroyed) {
@@ -419,6 +496,7 @@ class DabulaVpnService : VpnService() {
             lastStatsDrainElapsedMs = nowElapsed
             lastStatusPollElapsedMs = nowElapsed
 
+            configureSyncAndDnsOnStartLocked(node, enabledNetworks)
             registerNetworkCallback()
             startStatusPolling()
             refreshStatusLocked()
@@ -448,7 +526,10 @@ class DabulaVpnService : VpnService() {
         if (cleanIp.isEmpty()) {
             throw IllegalStateException(getString(R.string.missing_vpn_ip))
         }
-        val addressPlan = SplitTunnelConfig.buildTunAddressPlan(cleanIp)
+        val addressPlan = SplitTunnelConfig.buildTunAddressPlan(
+            vpnIpRaw = cleanIp,
+            meshDnsEnabled = store.isMeshDnsEnabled()
+        )
         val builder = Builder()
             .setSession(getString(R.string.app_name))
             .setMtu(DEFAULT_MTU)
@@ -568,6 +649,372 @@ class DabulaVpnService : VpnService() {
         }.onFailure { err ->
             VpnStateBus.appendLog("error", "setExitPool failed: ${err.message}")
         }
+    }
+
+    private fun configureSyncAndDnsOnStartLocked(
+        node: MultiNode,
+        enabledNetworks: List<org.dabula.vpn.model.StoredNetworkProfile>
+    ) {
+        val meshDnsEnabled = store.isMeshDnsEnabled()
+        runCatching { node.setMeshDNSEnabled(meshDnsEnabled) }
+            .onFailure { err ->
+                VpnStateBus.appendLog("warn", "setMeshDNSEnabled failed: ${err.message}")
+            }
+
+        val autoApply = !store.isSyncConfirmManually()
+        val appVersion = resolveAppVersionName()
+        for (net in enabledNetworks) {
+            val netId = net.id.trim()
+            if (netId.isEmpty()) continue
+
+            val presets = store.loadSyncedPresets(netId)
+            if (presets.isNotEmpty()) {
+                runCatching {
+                    node.updateExitGroups(netId, SyncedExitGroupPreset.toCoreMapJson(presets))
+                }.onFailure { err ->
+                    VpnStateBus.appendLog("warn", "updateExitGroups($netId) failed: ${err.message}")
+                }
+            }
+
+            val syncedRoutes = store.loadSyncedDomainRoutes(netId)
+            val localRoutes = store.loadLocalDomainRoutes(netId)
+            val mergedJson = DomainRouteMerger.toCoreJson(syncedRoutes, localRoutes)
+            runCatching { node.setDomainRoutes(netId, mergedJson) }
+                .onFailure { err ->
+                    VpnStateBus.appendLog("warn", "setDomainRoutes($netId) failed: ${err.message}")
+                }
+
+            val syncCfg = store.loadSyncConfig(netId)
+            if (syncCfg.isConfigured()) {
+                val stateDir = File(filesDir, "sync/$netId").apply { mkdirs() }.absolutePath
+                val syncCfgJson = syncCfg.toConfigureJson(
+                    autoApply = autoApply,
+                    stateDir = stateDir,
+                    qrPayload = net.qr,
+                    binaryVersion = appVersion,
+                    enabled = true
+                )
+                runCatching { node.configureControlPlaneSync(netId, syncCfgJson) }
+                    .onFailure { err ->
+                        VpnStateBus.appendLog("warn", "configureControlPlaneSync($netId) failed: ${err.message}")
+                    }
+            }
+
+            VpnStateBus.updateSyncStatus(netId, store.buildStoredSyncStatus(netId))
+        }
+    }
+
+    private fun handleConfigSyncedLocked(networkId: String, bundleSummaryJson: String) {
+        if (destroyed) return
+        val netId = networkId.trim()
+        if (netId.isEmpty()) return
+        val summary = SyncJsonParser.parseBundleSummary(bundleSummaryJson)
+        if (summary == null) {
+            VpnStateBus.appendLog("warn", "onConfigSynced($netId): malformed bundle summary")
+            return
+        }
+
+        store.saveSyncedBundleState(
+            networkId = netId,
+            rev = summary.rev,
+            presets = summary.exitGroups,
+            domainRoutes = summary.domainRoutes,
+            pendingApproval = false,
+            pendingRev = 0L,
+            pendingSummaryJson = ""
+        )
+        store.setDismissedPendingRev(netId, 0L)
+        if (summary.exits.isNotEmpty()) {
+            store.updateCachedExits(netId, summary.exits)
+        }
+
+        val localRoutes = store.loadLocalDomainRoutes(netId)
+        val mergedJson = DomainRouteMerger.toCoreJson(summary.domainRoutes, localRoutes)
+        val node = activeNode
+        if (node != null) {
+            if (summary.exitGroups.isNotEmpty()) {
+                runCatching {
+                    node.updateExitGroups(netId, SyncedExitGroupPreset.toCoreMapJson(summary.exitGroups))
+                }.onFailure { err ->
+                    VpnStateBus.appendLog("warn", "updateExitGroups after sync failed: ${err.message}")
+                }
+            }
+            runCatching { node.setDomainRoutes(netId, mergedJson) }
+                .onFailure { err ->
+                    VpnStateBus.appendLog("warn", "setDomainRoutes after sync failed: ${err.message}")
+                }
+        }
+
+        val stored = store.buildStoredSyncStatus(netId)
+        VpnStateBus.updateSyncStatus(netId) { current ->
+            (current ?: stored).copy(
+                currentRev = summary.rev,
+                lastGoodRev = summary.rev,
+                pendingApproval = false,
+                pendingRev = 0L,
+                defaultExitGroup = summary.defaultExitGroup,
+                syncedPresets = summary.exitGroups,
+                syncedDomainRoutes = summary.domainRoutes,
+                lastError = ""
+            )
+        }
+        VpnStateBus.appendLog(
+            "info",
+            "Config synced ($netId): rev #${summary.rev}, presets=${summary.exitGroups.size}, domainRoutes=${summary.domainRoutes.size}"
+        )
+        if (node != null) {
+            refreshStatusLocked()
+        }
+    }
+
+    private fun handleCertRenewedLocked(
+        networkId: String,
+        newQrPayload: String,
+        notAfterEpochSec: Long
+    ) {
+        if (destroyed) return
+        val netId = networkId.trim()
+        val cleanQr = newQrPayload.trim()
+        if (netId.isEmpty() || cleanQr.isEmpty()) return
+
+        val summary = try {
+            val inspectedJson = Mobile.inspectQR(cleanQr)
+            ProfileSummary.fromJson(inspectedJson)
+        } catch (err: Throwable) {
+            reportCertRenewalError(netId, "QR validation failed: ${err.message ?: err.javaClass.simpleName}")
+            return
+        }
+
+        val effectiveSummary = if (summary.notAfter <= 0L && notAfterEpochSec > 0L) {
+            summary.copy(notAfter = notAfterEpochSec)
+        } else {
+            summary
+        }
+        val replaced = try {
+            store.replaceNetworkQr(netId, cleanQr, effectiveSummary)
+        } catch (err: Throwable) {
+            reportCertRenewalError(netId, "Store update failed: ${err.message ?: err.javaClass.simpleName}")
+            return
+        }
+        if (replaced == null) {
+            reportCertRenewalError(netId, "Network not found while updating renewed certificate")
+            return
+        }
+
+        val finalNotAfter = if (notAfterEpochSec > 0L) {
+            notAfterEpochSec
+        } else {
+            replaced.expiresAtEpochSec
+        }
+        val stored = store.buildStoredSyncStatus(netId)
+        VpnStateBus.updateSyncStatus(netId) { current ->
+            (current ?: stored).copy(certNotAfterEpochSec = finalNotAfter, lastError = "")
+        }
+        VpnStateBus.appendLog("info", "Certificate silently renewed ($netId): notAfter=$finalNotAfter")
+    }
+
+    private fun reportCertRenewalError(networkId: String, errorDetail: String) {
+        val msg = "Cert renewal error ($networkId): $errorDetail"
+        VpnStateBus.appendLog("error", msg)
+        val stored = store.buildStoredSyncStatus(networkId)
+        VpnStateBus.updateSyncStatus(networkId) { current ->
+            (current ?: stored).copy(lastError = errorDetail)
+        }
+        VpnStateBus.updateState { it.copy(lastError = msg) }
+
+        val openAppIntent = PendingIntent.getActivity(
+            this,
+            2,
+            Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_vpn_tile)
+            .setContentTitle(getString(R.string.notification_cert_renew_failed, networkId))
+            .setContentText(errorDetail)
+            .setContentIntent(openAppIntent)
+            .setAutoCancel(true)
+            .build()
+        runCatching {
+            notificationManager.notify(SYNC_ERROR_NOTIFICATION_ID, notification)
+        }
+    }
+
+    private fun handleSyncPendingApprovalLocked(networkId: String, bundleSummaryJson: String) {
+        if (destroyed) return
+        val netId = networkId.trim()
+        if (netId.isEmpty()) return
+        val summary = SyncJsonParser.parseBundleSummary(bundleSummaryJson)
+        if (summary == null || summary.rev <= 0L) {
+            VpnStateBus.appendLog("error", "onSyncPendingApproval($netId): malformed or rev<=0 bundle summary")
+            return
+        }
+        val pendingRev = summary.rev
+        if (pendingRev > store.getDismissedPendingRev(netId)) {
+            store.setDismissedPendingRev(netId, 0L)
+        }
+        store.setPendingSyncApproval(
+            networkId = netId,
+            pendingApproval = true,
+            pendingRev = pendingRev,
+            pendingSummaryJson = bundleSummaryJson
+        )
+        val stored = store.buildStoredSyncStatus(netId)
+        val isDismissed = pendingRev <= store.getDismissedPendingRev(netId)
+        VpnStateBus.updateSyncStatus(netId) { current ->
+            (current ?: stored).copy(
+                pendingApproval = !isDismissed,
+                pendingRev = pendingRev
+            )
+        }
+        VpnStateBus.appendLog("info", "Config sync pending approval ($netId): rev #$pendingRev")
+    }
+
+    private fun resolveTargetNetworkId(requestedNetworkId: String?): String {
+        return requestedNetworkId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: VpnStateBus.selectedNetworkId.value?.trim()?.takeIf { it in activeNetworkIds }
+            ?: currentDefaultNetworkId.takeIf { it.isNotEmpty() }
+            ?: store.getDefaultNetworkId().orEmpty()
+    }
+
+    private fun triggerSyncNowLocked(requestedNetworkId: String?) {
+        if (destroyed) return
+        val node = activeNode ?: return
+        val targets = requestedNetworkId?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(it) }
+            ?: activeNetworkIds.toList().ifEmpty { listOfNotNull(currentDefaultNetworkId.takeIf { it.isNotEmpty() }) }
+        for (netId in targets) {
+            runCatching { node.triggerSyncNow(netId) }
+                .onFailure { err ->
+                    VpnStateBus.appendLog("warn", "triggerSyncNow($netId) failed: ${err.message}")
+                }
+        }
+        executeSafely { refreshStatusLocked() }
+    }
+
+    private fun setSyncAutoApplyLocked(autoApply: Boolean, requestedNetworkId: String?) {
+        if (destroyed) return
+        val node = activeNode ?: return
+        val targets = requestedNetworkId?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(it) }
+            ?: activeNetworkIds.toList()
+        for (netId in targets) {
+            runCatching { node.setSyncAutoApply(netId, autoApply) }
+                .onFailure { err ->
+                    VpnStateBus.appendLog("warn", "setSyncAutoApply($netId) failed: ${err.message}")
+                }
+        }
+        executeSafely { refreshStatusLocked() }
+    }
+
+    private fun approvePendingSyncLocked(requestedNetworkId: String?) {
+        if (destroyed) return
+        val node = activeNode ?: return
+        val netId = resolveTargetNetworkId(requestedNetworkId)
+        if (netId.isEmpty()) return
+        runCatching {
+            node.approvePendingSync(netId)
+            store.setPendingSyncApproval(netId, false, 0L, "")
+            store.setDismissedPendingRev(netId, 0L)
+        }.onFailure { err ->
+            VpnStateBus.appendLog("error", "approvePendingSync($netId) failed: ${err.message}")
+        }
+        executeSafely { refreshStatusLocked() }
+    }
+
+    private fun configureSyncLocked(requestedNetworkId: String?) {
+        if (destroyed) return
+        val node = activeNode ?: return
+        val netId = resolveTargetNetworkId(requestedNetworkId)
+        if (netId.isEmpty()) return
+        val net = store.loadNetworks().firstOrNull { it.id == netId } ?: return
+        val syncCfg = store.loadSyncConfig(netId)
+        val stateDir = File(filesDir, "sync/$netId").apply { mkdirs() }.absolutePath
+        val syncCfgJson = syncCfg.toConfigureJson(
+            autoApply = !store.isSyncConfirmManually(),
+            stateDir = stateDir,
+            qrPayload = net.qr,
+            binaryVersion = resolveAppVersionName(),
+            enabled = syncCfg.isConfigured()
+        )
+        runCatching {
+            node.configureControlPlaneSync(netId, syncCfgJson)
+        }.onFailure { err ->
+            VpnStateBus.appendLog("error", "configureControlPlaneSync($netId) failed: ${err.message}")
+        }
+        executeSafely { refreshStatusLocked() }
+    }
+
+    private fun pushDomainRoutesLocked(requestedNetworkId: String?) {
+        if (destroyed) return
+        val node = activeNode ?: return
+        val targets = requestedNetworkId?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(it) }
+            ?: activeNetworkIds.toList().ifEmpty { listOfNotNull(currentDefaultNetworkId.takeIf { it.isNotEmpty() }) }
+        for (netId in targets) {
+            val presets = store.loadSyncedPresets(netId)
+            if (presets.isNotEmpty()) {
+                runCatching {
+                    node.updateExitGroups(netId, SyncedExitGroupPreset.toCoreMapJson(presets))
+                }.onFailure { err ->
+                    VpnStateBus.appendLog("warn", "updateExitGroups($netId) failed: ${err.message}")
+                }
+            }
+            val mergedJson = DomainRouteMerger.toCoreJson(
+                synced = store.loadSyncedDomainRoutes(netId),
+                local = store.loadLocalDomainRoutes(netId)
+            )
+            runCatching { node.setDomainRoutes(netId, mergedJson) }
+                .onFailure { err ->
+                    VpnStateBus.appendLog("error", "setDomainRoutes($netId) failed: ${err.message}")
+                }
+        }
+    }
+
+    private fun setMeshDnsEnabledLocked(enabled: Boolean) {
+        if (destroyed) return
+        if (activeNode == null) {
+            VpnStateBus.appendLog("info", "Mesh DNS preference updated ($enabled); will apply on next connect")
+            return
+        }
+        stopTunnel(stopService = false)
+        startTunnel()
+    }
+
+    private fun pollSyncStatusLocked(node: MultiNode) {
+        val targetIds = activeNetworkIds.ifEmpty {
+            store.loadNetworks().filter { it.enabled }.map { it.id }
+        }
+        for (netId in targetIds) {
+            val raw = runCatching { node.getSyncStatusJSON(netId) }.getOrNull()
+            val parsed = SyncJsonParser.parseSyncStatus(netId, raw)
+            val stored = store.buildStoredSyncStatus(netId)
+            val dismissedRev = store.getDismissedPendingRev(netId)
+            val merged = if (parsed != null) {
+                val effectivePending = parsed.pendingApproval &&
+                    (parsed.pendingRev <= 0L || parsed.pendingRev > dismissedRev)
+                parsed.copy(
+                    pendingApproval = effectivePending,
+                    certNotAfterEpochSec = if (parsed.certNotAfterEpochSec > 0L) {
+                        parsed.certNotAfterEpochSec
+                    } else {
+                        stored.certNotAfterEpochSec
+                    },
+                    syncedPresets = parsed.syncedPresets.ifEmpty { stored.syncedPresets },
+                    syncedDomainRoutes = parsed.syncedDomainRoutes.ifEmpty { stored.syncedDomainRoutes }
+                )
+            } else {
+                stored.copy(
+                    pendingApproval = stored.pendingApproval &&
+                        (stored.pendingRev <= 0L || stored.pendingRev > dismissedRev)
+                )
+            }
+            VpnStateBus.updateSyncStatus(netId, merged)
+        }
+    }
+
+    private fun resolveAppVersionName(): String {
+        @Suppress("DEPRECATION")
+        return runCatching {
+            packageManager.getPackageInfo(packageName, 0).versionName
+        }.getOrNull().orEmpty().trim()
     }
 
     private fun runLoadTestInBackground(configJson: String, requestedNetworkId: String?) {
@@ -732,6 +1179,7 @@ class DabulaVpnService : VpnService() {
         ) {
             requestTileRefresh()
         }
+        pollSyncStatusLocked(node)
     }
 
     private fun refreshLiveStatsLocked() {
@@ -775,6 +1223,7 @@ class DabulaVpnService : VpnService() {
         VpnStateBus.clearPinnedExits()
         lastSyncedExits.clear()
         VpnStateBus.clearAppliedSplitConfig()
+        VpnStateBus.clearSyncStatus()
         VpnStateBus.updateMultiNodeStatus(null)
         VpnStateBus.updateLiveStats(null)
         VpnStateBus.updateState {
@@ -804,6 +1253,7 @@ class DabulaVpnService : VpnService() {
         VpnStateBus.clearPinnedExits()
         lastSyncedExits.clear()
         VpnStateBus.clearAppliedSplitConfig()
+        VpnStateBus.clearSyncStatus()
         VpnStateBus.updateMultiNodeStatus(null)
         VpnStateBus.updateLiveStats(null)
         VpnStateBus.appendLog("error", message)
@@ -1099,13 +1549,22 @@ class DabulaVpnService : VpnService() {
         const val ACTION_SET_DEFAULT_NETWORK = "org.dabula.vpn.action.SET_DEFAULT_NETWORK"
         const val ACTION_REFRESH_STATUS = "org.dabula.vpn.action.REFRESH_STATUS"
         const val ACTION_RUN_LOAD_TEST = "org.dabula.vpn.action.RUN_LOAD_TEST"
+        const val ACTION_TRIGGER_SYNC_NOW = "org.dabula.vpn.action.TRIGGER_SYNC_NOW"
+        const val ACTION_SET_SYNC_AUTO_APPLY = "org.dabula.vpn.action.SET_SYNC_AUTO_APPLY"
+        const val ACTION_APPROVE_PENDING_SYNC = "org.dabula.vpn.action.APPROVE_PENDING_SYNC"
+        const val ACTION_CONFIGURE_SYNC = "org.dabula.vpn.action.CONFIGURE_SYNC"
+        const val ACTION_UPDATE_DOMAIN_ROUTES = "org.dabula.vpn.action.UPDATE_DOMAIN_ROUTES"
+        const val ACTION_SET_MESH_DNS = "org.dabula.vpn.action.SET_MESH_DNS"
         const val EXTRA_EXIT_IP = "extra_exit_ip"
         const val EXTRA_EXIT_POOL_JSON = "extra_exit_pool_json"
         const val EXTRA_NETWORK_ID = "extra_network_id"
         const val EXTRA_LOAD_TEST_CONFIG = "extra_load_test_config"
+        const val EXTRA_SYNC_AUTO_APPLY = "extra_sync_auto_apply"
+        const val EXTRA_MESH_DNS_ENABLED = "extra_mesh_dns_enabled"
 
         private const val CHANNEL_ID = "dabula_vpn_status"
         private const val NOTIFICATION_ID = 4288
+        private const val SYNC_ERROR_NOTIFICATION_ID = 4289
         private const val DEFAULT_MTU = 1280
         private const val STATUS_POLL_INTERVAL_SECONDS = 2L
         private const val BACKGROUND_POLL_INTERVAL_MS = 15_000L
@@ -1203,13 +1662,48 @@ class DabulaVpnService : VpnService() {
             )
         }
 
+        fun triggerSyncNow(context: Context, networkId: String? = null) {
+            sendAction(context, ACTION_TRIGGER_SYNC_NOW, networkId = networkId)
+        }
+
+        fun setSyncAutoApply(context: Context, autoApply: Boolean, networkId: String? = null) {
+            sendAction(
+                context = context,
+                action = ACTION_SET_SYNC_AUTO_APPLY,
+                networkId = networkId,
+                syncAutoApply = autoApply
+            )
+        }
+
+        fun approvePendingSync(context: Context, networkId: String? = null) {
+            sendAction(context, ACTION_APPROVE_PENDING_SYNC, networkId = networkId)
+        }
+
+        fun configureSync(context: Context, networkId: String? = null) {
+            sendAction(context, ACTION_CONFIGURE_SYNC, networkId = networkId)
+        }
+
+        fun updateDomainRoutes(context: Context, networkId: String? = null) {
+            sendAction(context, ACTION_UPDATE_DOMAIN_ROUTES, networkId = networkId)
+        }
+
+        fun setMeshDnsEnabled(context: Context, enabled: Boolean) {
+            sendAction(
+                context = context,
+                action = ACTION_SET_MESH_DNS,
+                meshDnsEnabled = enabled
+            )
+        }
+
         fun sendAction(
             context: Context,
             action: String,
             exitIp: String? = null,
             networkId: String? = null,
             exitPoolJson: String? = null,
-            loadTestConfigJson: String? = null
+            loadTestConfigJson: String? = null,
+            syncAutoApply: Boolean? = null,
+            meshDnsEnabled: Boolean? = null
         ) {
             val intent = Intent(context, DabulaVpnService::class.java).apply {
                 this.action = action
@@ -1217,6 +1711,8 @@ class DabulaVpnService : VpnService() {
                 if (networkId != null) putExtra(EXTRA_NETWORK_ID, networkId)
                 if (exitPoolJson != null) putExtra(EXTRA_EXIT_POOL_JSON, exitPoolJson)
                 if (loadTestConfigJson != null) putExtra(EXTRA_LOAD_TEST_CONFIG, loadTestConfigJson)
+                if (syncAutoApply != null) putExtra(EXTRA_SYNC_AUTO_APPLY, syncAutoApply)
+                if (meshDnsEnabled != null) putExtra(EXTRA_MESH_DNS_ENABLED, meshDnsEnabled)
             }
             if (action == ACTION_START || action == ACTION_REAPPLY_SPLIT) {
                 try {

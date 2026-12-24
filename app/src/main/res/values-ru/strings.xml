@@ -322,4 +322,68 @@
     <string name="update_error_io">Ошибка записи файла: %1$s</string>
     <string name="update_install_launch_failed">Не удалось запустить установщик Android.</string>
     <string name="close">Закрыть</string>
+
+    <!-- Track 2C: Presets, Mesh DNS, Domain Routes & Config Sync -->
+    <string name="exit_group_presets_title">Пресеты сети</string>
+    <string name="exit_group_preset_chip">%1$s (%2$d)</string>
+
+    <string name="more_domains_dns_title">Домены и DNS</string>
+    <string name="more_domains_dns_on">Mesh DNS вкл · правил: %1$d</string>
+    <string name="more_domains_dns_off">Mesh DNS выкл · правил: %1$d</string>
+
+    <string name="more_section_sync">Синхронизация конфигурации</string>
+    <string name="more_sync_title">Синхронизация с Control Plane</string>
+    <string name="more_sync_not_configured">Не настроено — нажмите для настройки</string>
+    <string name="more_sync_status_rev">Синхр.: rev #%1$d</string>
+    <string name="more_sync_status_rev_cert">Синхр.: rev #%1$d · серт. до %2$s</string>
+    <string name="more_sync_status_rollback">Откат: %1$s</string>
+    <string name="more_sync_check_now">Проверить</string>
+    <string name="more_sync_check_triggered">Проверка синхронизации запущена</string>
+    <string name="more_sync_connect_first">Подключите VPN для синхронизации</string>
+    <string name="more_sync_pending_banner">Готово обновление rev #%1$d</string>
+    <string name="more_sync_approve">Применить</string>
+    <string name="more_sync_dismiss">Скрыть</string>
+    <string name="more_sync_approved_toast">Обновление подтверждено</string>
+    <string name="more_sync_manual_confirm_title">Подтверждать обновления вручную</string>
+    <string name="more_sync_manual_confirm_subtitle">Спрашивать перед применением удалённой конфигурации</string>
+    <string name="more_sync_settings_title">Настройки синхронизации</string>
+    <string name="more_sync_url_hint">URL Control Plane (https://...)</string>
+    <string name="more_sync_pubkey_hint">Публичный ключ Ed25519</string>
+    <string name="more_sync_network_id_hint">ID сети в Control Plane (необязательно)</string>
+    <string name="more_sync_node_id_hint">ID узла (необязательно)</string>
+    <string name="more_sync_settings_saved">Настройки синхронизации сохранены</string>
+    <string name="more_sync_no_network">Сначала добавьте сеть</string>
+    <string name="more_sync_status_revoked">Сертификат отозван</string>
+    <string name="more_sync_status_error">Ошибка синхронизации: %1$s</string>
+    <string name="more_sync_invalid_url">Введите корректный URL (http:// или https://)</string>
+    <string name="more_sync_invalid_pubkey">Введите корректный 32-байтовый ключ Ed25519 в base64</string>
+    <string name="more_sync_required_field">Обязательно при включённой синхронизации</string>
+    <string name="notification_cert_renew_failed">Ошибка обновления сертификата для %1$s</string>
+
+    <string name="domain_routes_title">Домены и DNS</string>
+    <string name="domain_routes_mesh_dns_title">Локальный Mesh DNS (*.mesh и маршрутизация)</string>
+    <string name="domain_routes_mesh_dns_subtitle">Направляет DNS через 100.64.250.53 внутри TUN для mesh-хостов и правил</string>
+    <string name="domain_routes_synced_section">Синхронизированные правила</string>
+    <string name="domain_routes_synced_badge">Синхр.</string>
+    <string name="domain_routes_synced_empty">Нет синхронизированных правил от Control Plane.</string>
+    <string name="domain_routes_local_section">Локальные правила доменов</string>
+    <string name="domain_routes_local_empty">Локальные правила ещё не добавлены.</string>
+    <string name="domain_routes_add_button">+ Добавить</string>
+    <string name="domain_routes_add_title">Новое правило домена</string>
+    <string name="domain_routes_pattern_hint">Домен или маска (напр. *.example.org)</string>
+    <string name="domain_routes_mode_direct">Напрямую</string>
+    <string name="domain_routes_mode_exit_group">Группа выходов</string>
+    <string name="domain_routes_mode_exit_ip">IP выхода</string>
+    <string name="domain_routes_target_group_hint">ID группы выходов</string>
+    <string name="domain_routes_target_ip_hint">IP выхода (напр. 10.0.0.2)</string>
+    <string name="domain_routes_invalid_pattern">Введите корректный домен (напр. example.org или *.example.org)</string>
+    <string name="domain_routes_target_required">Укажите группу выходов или IP</string>
+    <string name="domain_routes_delete_desc">Удалить правило</string>
+    <string name="domain_routes_rule_direct">Напрямую</string>
+    <string name="domain_routes_rule_group">Группа: %1$s</string>
+    <string name="domain_routes_rule_ip">Выход: %1$s</string>
+    <string name="domain_routes_saved_toast">Правила доменов обновлены</string>
+    <string name="domain_routes_invalid_ip">Введите корректный IPv4 или IPv6 адрес выхода</string>
+    <string name="domain_routes_own_vpn_ip">Нельзя указать собственный VPN IP этой сети</string>
+    <string name="domain_routes_no_exit_groups">Нет доступных синхронизированных групп выходов</string>
 </resources>

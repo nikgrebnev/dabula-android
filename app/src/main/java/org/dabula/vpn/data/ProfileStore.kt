@@ -6,12 +6,17 @@ import android.content.pm.PackageManager
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import org.dabula.vpn.model.AppNetworkRoute
+import org.dabula.vpn.model.DomainRouteRule
+import org.dabula.vpn.model.DomainRouteValidator
 import org.dabula.vpn.model.ExitEntry
 import org.dabula.vpn.model.NetworkIdGenerator
+import org.dabula.vpn.model.NetworkSyncConfig
+import org.dabula.vpn.model.NetworkSyncRuntimeStatus
 import org.dabula.vpn.model.ProfileSummary
 import org.dabula.vpn.model.ResolvedAppRoute
 import org.dabula.vpn.model.SplitMode
 import org.dabula.vpn.model.StoredNetworkProfile
+import org.dabula.vpn.model.SyncedExitGroupPreset
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.GeneralSecurityException
@@ -805,6 +810,18 @@ class ProfileStore private constructor(context: Context) {
         if (nextState.networks.isEmpty()) {
             editor.remove(KEY_PROFILE_SUMMARY_JSON)
         }
+        val cleanRemoveId = networkId.trim()
+        if (cleanRemoveId.isNotEmpty()) {
+            editor.remove(KEY_PREFIX_LOCAL_DOMAIN_ROUTES + cleanRemoveId)
+            editor.remove(KEY_PREFIX_SYNCED_DOMAIN_ROUTES + cleanRemoveId)
+            editor.remove(KEY_PREFIX_SYNCED_PRESETS + cleanRemoveId)
+            editor.remove(KEY_PREFIX_SYNCED_REV + cleanRemoveId)
+            editor.remove(KEY_PREFIX_PENDING_APPROVAL + cleanRemoveId)
+            editor.remove(KEY_PREFIX_PENDING_REV + cleanRemoveId)
+            editor.remove(KEY_PREFIX_PENDING_SUMMARY + cleanRemoveId)
+            editor.remove(KEY_PREFIX_DISMISSED_PENDING_REV + cleanRemoveId)
+            editor.remove(KEY_PREFIX_SYNC_CONFIG + cleanRemoveId)
+        }
         editor.apply()
     }
 
@@ -1076,6 +1093,191 @@ class ProfileStore private constructor(context: Context) {
         requirePrefs().edit().putBoolean(KEY_SHOW_SYSTEM_APPS, show).apply()
     }
 
+    fun isMeshDnsEnabled(): Boolean {
+        return prefs?.getBoolean(KEY_MESH_DNS_ENABLED, false) ?: false
+    }
+
+    fun setMeshDnsEnabled(enabled: Boolean) {
+        requirePrefs().edit().putBoolean(KEY_MESH_DNS_ENABLED, enabled).apply()
+    }
+
+    fun isSyncConfirmManually(): Boolean {
+        return prefs?.getBoolean(KEY_SYNC_CONFIRM_MANUALLY, false) ?: false
+    }
+
+    fun setSyncConfirmManually(confirmManually: Boolean) {
+        requirePrefs().edit().putBoolean(KEY_SYNC_CONFIRM_MANUALLY, confirmManually).apply()
+    }
+
+    @Synchronized
+    fun loadLocalDomainRoutes(networkId: String): List<DomainRouteRule> {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return emptyList()
+        val raw = prefs?.getString(KEY_PREFIX_LOCAL_DOMAIN_ROUTES + cleanId, null) ?: return emptyList()
+        return DomainRouteRule.listFromStorageJson(raw, syncedDefault = false)
+            .map { it.copy(synced = false) }
+    }
+
+    @Synchronized
+    fun saveLocalDomainRoutes(networkId: String, rules: List<DomainRouteRule>) {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return
+        val normalized = rules.mapNotNull { rule ->
+            val pat = DomainRouteValidator.normalizePattern(rule.pattern)
+            if (pat.isEmpty() || !DomainRouteValidator.isValidPattern(pat)) null
+            else rule.copy(
+                pattern = pat,
+                exitGroup = rule.exitGroup.trim(),
+                exitIp = rule.exitIp.trim(),
+                action = rule.normalizedAction(),
+                synced = false
+            )
+        }
+        requirePrefs().edit()
+            .putString(
+                KEY_PREFIX_LOCAL_DOMAIN_ROUTES + cleanId,
+                DomainRouteRule.listToStorageJson(normalized)
+            )
+            .apply()
+    }
+
+    @Synchronized
+    fun loadSyncedPresets(networkId: String): List<SyncedExitGroupPreset> {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return emptyList()
+        val raw = prefs?.getString(KEY_PREFIX_SYNCED_PRESETS + cleanId, null) ?: return emptyList()
+        return SyncedExitGroupPreset.listFromJson(raw)
+    }
+
+    @Synchronized
+    fun loadSyncedDomainRoutes(networkId: String): List<DomainRouteRule> {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return emptyList()
+        val raw = prefs?.getString(KEY_PREFIX_SYNCED_DOMAIN_ROUTES + cleanId, null) ?: return emptyList()
+        return DomainRouteRule.listFromStorageJson(raw, syncedDefault = true)
+            .map { it.copy(synced = true) }
+    }
+
+    @Synchronized
+    fun loadSyncedRev(networkId: String): Long {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return 0L
+        return prefs?.getLong(KEY_PREFIX_SYNCED_REV + cleanId, 0L) ?: 0L
+    }
+
+    @Synchronized
+    fun saveSyncedBundleState(
+        networkId: String,
+        rev: Long,
+        presets: List<SyncedExitGroupPreset>,
+        domainRoutes: List<DomainRouteRule>,
+        pendingApproval: Boolean = false,
+        pendingRev: Long = 0L,
+        pendingSummaryJson: String = ""
+    ) {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return
+        val editor = requirePrefs().edit()
+            .putLong(KEY_PREFIX_SYNCED_REV + cleanId, rev.coerceAtLeast(0L))
+            .putString(
+                KEY_PREFIX_SYNCED_PRESETS + cleanId,
+                SyncedExitGroupPreset.listToJson(presets)
+            )
+            .putString(
+                KEY_PREFIX_SYNCED_DOMAIN_ROUTES + cleanId,
+                DomainRouteRule.listToStorageJson(domainRoutes.map { it.copy(synced = true) })
+            )
+            .putBoolean(KEY_PREFIX_PENDING_APPROVAL + cleanId, pendingApproval)
+            .putLong(KEY_PREFIX_PENDING_REV + cleanId, pendingRev.coerceAtLeast(0L))
+        if (pendingSummaryJson.isNotBlank()) {
+            editor.putString(KEY_PREFIX_PENDING_SUMMARY + cleanId, pendingSummaryJson)
+        } else {
+            editor.remove(KEY_PREFIX_PENDING_SUMMARY + cleanId)
+        }
+        editor.apply()
+    }
+
+    @Synchronized
+    fun setPendingSyncApproval(
+        networkId: String,
+        pendingApproval: Boolean,
+        pendingRev: Long,
+        pendingSummaryJson: String
+    ) {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return
+        val editor = requirePrefs().edit()
+            .putBoolean(KEY_PREFIX_PENDING_APPROVAL + cleanId, pendingApproval)
+            .putLong(KEY_PREFIX_PENDING_REV + cleanId, pendingRev.coerceAtLeast(0L))
+        if (pendingApproval && pendingSummaryJson.isNotBlank()) {
+            editor.putString(KEY_PREFIX_PENDING_SUMMARY + cleanId, pendingSummaryJson)
+        } else {
+            editor.remove(KEY_PREFIX_PENDING_SUMMARY + cleanId)
+        }
+        editor.apply()
+    }
+
+    @Synchronized
+    fun loadPendingSyncApproval(networkId: String): Pair<Boolean, Long> {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return false to 0L
+        val storePrefs = prefs ?: return false to 0L
+        return (storePrefs.getBoolean(KEY_PREFIX_PENDING_APPROVAL + cleanId, false)) to
+            storePrefs.getLong(KEY_PREFIX_PENDING_REV + cleanId, 0L)
+    }
+
+    @Synchronized
+    fun getDismissedPendingRev(networkId: String): Long {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return 0L
+        return prefs?.getLong(KEY_PREFIX_DISMISSED_PENDING_REV + cleanId, 0L) ?: 0L
+    }
+
+    @Synchronized
+    fun setDismissedPendingRev(networkId: String, rev: Long) {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return
+        requirePrefs().edit()
+            .putLong(KEY_PREFIX_DISMISSED_PENDING_REV + cleanId, rev.coerceAtLeast(0L))
+            .apply()
+    }
+
+    @Synchronized
+    fun loadSyncConfig(networkId: String): NetworkSyncConfig {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return NetworkSyncConfig()
+        val raw = prefs?.getString(KEY_PREFIX_SYNC_CONFIG + cleanId, null) ?: return NetworkSyncConfig()
+        return NetworkSyncConfig.fromJson(raw)
+    }
+
+    @Synchronized
+    fun saveSyncConfig(networkId: String, cfg: NetworkSyncConfig) {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return
+        requirePrefs().edit()
+            .putString(KEY_PREFIX_SYNC_CONFIG + cleanId, cfg.toJson())
+            .apply()
+    }
+
+    @Synchronized
+    fun buildStoredSyncStatus(networkId: String): NetworkSyncRuntimeStatus {
+        val cleanId = networkId.trim()
+        val profile = loadNetworks().firstOrNull { it.id == cleanId }
+        val cfg = loadSyncConfig(cleanId)
+        val (pendingApproval, pendingRev) = loadPendingSyncApproval(cleanId)
+        return NetworkSyncRuntimeStatus(
+            networkId = cleanId,
+            enabled = cfg.isConfigured(),
+            currentRev = loadSyncedRev(cleanId),
+            lastGoodRev = loadSyncedRev(cleanId),
+            pendingApproval = pendingApproval,
+            pendingRev = pendingRev,
+            certNotAfterEpochSec = profile?.expiresAtEpochSec ?: 0L,
+            syncedPresets = loadSyncedPresets(cleanId),
+            syncedDomainRoutes = loadSyncedDomainRoutes(cleanId)
+        )
+    }
+
     fun buildAppExitRulesJson(
         packageManager: PackageManager,
         knownExits: Set<String>?,
@@ -1161,6 +1363,17 @@ class ProfileStore private constructor(context: Context) {
         private const val KEY_NETWORKS_JSON = "networks_json"
         private const val KEY_DEFAULT_NETWORK_ID = "default_network_id"
         private const val KEY_APP_NETWORK_ROUTES = "app_network_routes_json"
+        private const val KEY_MESH_DNS_ENABLED = "mesh_dns_enabled"
+        private const val KEY_SYNC_CONFIRM_MANUALLY = "sync_confirm_manually"
+        private const val KEY_PREFIX_LOCAL_DOMAIN_ROUTES = "local_domain_routes_"
+        private const val KEY_PREFIX_SYNCED_DOMAIN_ROUTES = "synced_domain_routes_"
+        private const val KEY_PREFIX_SYNCED_PRESETS = "synced_presets_"
+        private const val KEY_PREFIX_SYNCED_REV = "synced_rev_"
+        private const val KEY_PREFIX_PENDING_APPROVAL = "pending_sync_approval_"
+        private const val KEY_PREFIX_PENDING_REV = "pending_sync_rev_"
+        private const val KEY_PREFIX_PENDING_SUMMARY = "pending_sync_summary_"
+        private const val KEY_PREFIX_DISMISSED_PENDING_REV = "dismissed_pending_rev_"
+        private const val KEY_PREFIX_SYNC_CONFIG = "sync_config_"
 
         @Volatile
         private var instance: ProfileStore? = null

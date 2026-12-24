@@ -322,4 +322,68 @@
     <string name="update_error_io">Storage error: %1$s</string>
     <string name="update_install_launch_failed">Could not launch Android package installer.</string>
     <string name="close">Close</string>
+
+    <!-- Track 2C: Presets, Mesh DNS, Domain Routes & Config Sync -->
+    <string name="exit_group_presets_title">Network presets</string>
+    <string name="exit_group_preset_chip">%1$s (%2$d)</string>
+
+    <string name="more_domains_dns_title">Domains &amp; DNS</string>
+    <string name="more_domains_dns_on">Mesh DNS on · %1$d rules</string>
+    <string name="more_domains_dns_off">Mesh DNS off · %1$d rules</string>
+
+    <string name="more_section_sync">Config Sync</string>
+    <string name="more_sync_title">Control plane sync</string>
+    <string name="more_sync_not_configured">Not configured — tap to set up</string>
+    <string name="more_sync_status_rev">Sync: rev #%1$d</string>
+    <string name="more_sync_status_rev_cert">Sync: rev #%1$d · cert until %2$s</string>
+    <string name="more_sync_status_rollback">Rollback: %1$s</string>
+    <string name="more_sync_check_now">Check now</string>
+    <string name="more_sync_check_triggered">Sync check triggered</string>
+    <string name="more_sync_connect_first">Connect VPN to trigger sync</string>
+    <string name="more_sync_pending_banner">Update rev #%1$d ready</string>
+    <string name="more_sync_approve">Approve</string>
+    <string name="more_sync_dismiss">Dismiss</string>
+    <string name="more_sync_approved_toast">Update approved</string>
+    <string name="more_sync_manual_confirm_title">Confirm config updates manually</string>
+    <string name="more_sync_manual_confirm_subtitle">Ask before applying remote config bundles</string>
+    <string name="more_sync_settings_title">Control plane sync settings</string>
+    <string name="more_sync_url_hint">Control plane URL (https://...)</string>
+    <string name="more_sync_pubkey_hint">Ed25519 public key</string>
+    <string name="more_sync_network_id_hint">Control plane network ID (optional)</string>
+    <string name="more_sync_node_id_hint">Node ID (optional)</string>
+    <string name="more_sync_settings_saved">Sync settings saved</string>
+    <string name="more_sync_no_network">Add a network first</string>
+    <string name="more_sync_status_revoked">Certificate revoked</string>
+    <string name="more_sync_status_error">Sync error: %1$s</string>
+    <string name="more_sync_invalid_url">Enter a valid http:// or https:// URL</string>
+    <string name="more_sync_invalid_pubkey">Enter a valid base64 32-byte Ed25519 public key</string>
+    <string name="more_sync_required_field">Required when sync is enabled</string>
+    <string name="notification_cert_renew_failed">Certificate renewal failed for %1$s</string>
+
+    <string name="domain_routes_title">Domains &amp; DNS</string>
+    <string name="domain_routes_mesh_dns_title">Local Mesh DNS (*.mesh &amp; domain routing)</string>
+    <string name="domain_routes_mesh_dns_subtitle">Routes DNS inside TUN via 100.64.250.53 for mesh hosts and domain rules</string>
+    <string name="domain_routes_synced_section">Synced rules</string>
+    <string name="domain_routes_synced_badge">Synced</string>
+    <string name="domain_routes_synced_empty">No synced domain rules from control plane.</string>
+    <string name="domain_routes_local_section">Local domain rules</string>
+    <string name="domain_routes_local_empty">No local domain rules added yet.</string>
+    <string name="domain_routes_add_button">+ Add rule</string>
+    <string name="domain_routes_add_title">Add domain rule</string>
+    <string name="domain_routes_pattern_hint">Domain or wildcard (e.g. *.example.org)</string>
+    <string name="domain_routes_mode_direct">Direct</string>
+    <string name="domain_routes_mode_exit_group">Exit group</string>
+    <string name="domain_routes_mode_exit_ip">Exit IP</string>
+    <string name="domain_routes_target_group_hint">Exit group ID</string>
+    <string name="domain_routes_target_ip_hint">Exit IP (e.g. 10.0.0.2)</string>
+    <string name="domain_routes_invalid_pattern">Enter a valid domain pattern (e.g. example.org or *.example.org)</string>
+    <string name="domain_routes_target_required">Enter a target exit group or IP</string>
+    <string name="domain_routes_delete_desc">Delete rule</string>
+    <string name="domain_routes_rule_direct">Direct</string>
+    <string name="domain_routes_rule_group">Group: %1$s</string>
+    <string name="domain_routes_rule_ip">Exit: %1$s</string>
+    <string name="domain_routes_saved_toast">Domain rules updated</string>
+    <string name="domain_routes_invalid_ip">Enter a valid IPv4 or IPv6 exit address</string>
+    <string name="domain_routes_own_vpn_ip">Cannot target this network\'s own VPN IP</string>
+    <string name="domain_routes_no_exit_groups">No synced exit groups available</string>
 </resources>

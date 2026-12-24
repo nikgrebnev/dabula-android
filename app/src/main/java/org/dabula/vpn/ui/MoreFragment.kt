@@ -4,22 +4,33 @@ import android.content.Intent
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.text.InputType
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.EditText
+import android.widget.LinearLayout
 import android.widget.Toast
 import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.launch
 import org.dabula.vpn.R
 import org.dabula.vpn.data.ProfileStore
 import org.dabula.vpn.databinding.FragmentMoreBinding
+import org.dabula.vpn.model.DomainRouteMerger
 import org.dabula.vpn.model.MultiNodeStatus
+import org.dabula.vpn.model.NetworkSyncConfig
+import org.dabula.vpn.model.NetworkSyncRuntimeStatus
+import org.dabula.vpn.model.SyncConfigValidator
+import org.dabula.vpn.model.SyncStatusFormatter
 import org.dabula.vpn.update.UpdateChecker
+import org.dabula.vpn.vpn.DabulaVpnService
 import org.dabula.vpn.vpn.VpnStateBus
+import kotlin.math.roundToInt
 
 class MoreFragment : Fragment() {
 
@@ -28,6 +39,9 @@ class MoreFragment : Fragment() {
 
     private lateinit var store: ProfileStore
     private var activeUpdateDialog: AlertDialog? = null
+    private var activeSyncDialog: AlertDialog? = null
+    private var suppressManualConfirmCallback = false
+    private var lastActionElapsedMs = 0L
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -68,6 +82,76 @@ class MoreFragment : Fragment() {
                 ).show()
             }
         }
+        binding.domainsDnsRow.setOnClickListener {
+            if (!allowClick()) return@setOnClickListener
+            if (childFragmentManager.findFragmentByTag(DomainRoutesBottomSheet.TAG) == null) {
+                DomainRoutesBottomSheet.newInstance(resolveTargetNetworkId())
+                    .show(childFragmentManager, DomainRoutesBottomSheet.TAG)
+            }
+        }
+        childFragmentManager.setFragmentResultListener(
+            DomainRoutesBottomSheet.REQUEST_KEY,
+            viewLifecycleOwner
+        ) { _, _ ->
+            refreshDomainsDnsSummary()
+        }
+
+        suppressManualConfirmCallback = true
+        binding.syncManualConfirmSwitch.isChecked = store.isSyncConfirmManually()
+        suppressManualConfirmCallback = false
+        binding.syncManualConfirmRow.setOnClickListener {
+            binding.syncManualConfirmSwitch.toggle()
+        }
+        binding.syncManualConfirmSwitch.setOnCheckedChangeListener { _, isChecked ->
+            if (suppressManualConfirmCallback) return@setOnCheckedChangeListener
+            store.setSyncConfirmManually(isChecked)
+            val state = VpnStateBus.state.value
+            if (state.running || state.connecting) {
+                DabulaVpnService.setSyncAutoApply(requireContext(), !isChecked)
+            }
+        }
+        binding.syncStatusRow.setOnClickListener {
+            if (!allowClick()) return@setOnClickListener
+            showSyncSettingsDialog()
+        }
+        binding.syncCheckNowBtn.setOnClickListener {
+            if (!allowClick()) return@setOnClickListener
+            val state = VpnStateBus.state.value
+            if (!state.running && !state.connecting) {
+                Toast.makeText(requireContext(), R.string.more_sync_connect_first, Toast.LENGTH_SHORT).show()
+                return@setOnClickListener
+            }
+            val netId = resolveTargetNetworkId()
+            if (netId.isNotEmpty()) {
+                store.setDismissedPendingRev(netId, 0L)
+            }
+            DabulaVpnService.triggerSyncNow(requireContext(), netId)
+            Toast.makeText(requireContext(), R.string.more_sync_check_triggered, Toast.LENGTH_SHORT).show()
+        }
+        binding.syncApproveBtn.setOnClickListener {
+            if (!allowClick()) return@setOnClickListener
+            val netId = resolveTargetNetworkId()
+            if (netId.isEmpty()) return@setOnClickListener
+            val state = VpnStateBus.state.value
+            if (state.running || state.connecting) {
+                DabulaVpnService.approvePendingSync(requireContext(), netId)
+                Toast.makeText(requireContext(), R.string.more_sync_approved_toast, Toast.LENGTH_SHORT).show()
+            } else {
+                Toast.makeText(requireContext(), R.string.more_sync_connect_first, Toast.LENGTH_SHORT).show()
+            }
+        }
+        binding.syncDismissBtn.setOnClickListener {
+            if (!allowClick()) return@setOnClickListener
+            val netId = resolveTargetNetworkId()
+            if (netId.isEmpty()) return@setOnClickListener
+            val runtime = VpnStateBus.syncStatusMap.value[netId] ?: store.buildStoredSyncStatus(netId)
+            val dismissedRev = runtime.pendingRev.coerceAtLeast(runtime.currentRev)
+            store.setDismissedPendingRev(netId, dismissedRev)
+            VpnStateBus.updateSyncStatus(netId) { current ->
+                (current ?: runtime).copy(pendingApproval = false)
+            }
+            refreshSyncSummary()
+        }
         binding.logsRow.setOnClickListener {
             if (childFragmentManager.findFragmentByTag(LogsBottomSheet.TAG) == null) {
                 LogsBottomSheet.newInstance().show(childFragmentManager, LogsBottomSheet.TAG)
@@ -92,6 +176,8 @@ class MoreFragment : Fragment() {
 
         refreshNetworkCounts()
         refreshUpdateStatus()
+        refreshDomainsDnsSummary()
+        refreshSyncSummary()
         renderMultiNodeStatus(VpnStateBus.multiNodeStatus.value)
         renderLogsCount(VpnStateBus.logs.value)
 
@@ -107,6 +193,12 @@ class MoreFragment : Fragment() {
                         renderLogsCount(lines)
                     }
                 }
+                launch {
+                    VpnStateBus.syncStatusMap.collect { statusMap ->
+                        refreshDomainsDnsSummary()
+                        refreshSyncSummary(statusMap)
+                    }
+                }
             }
         }
     }
@@ -116,6 +208,8 @@ class MoreFragment : Fragment() {
         if (_binding != null && !isHidden) {
             refreshNetworkCounts()
             refreshUpdateStatus()
+            refreshDomainsDnsSummary()
+            refreshSyncSummary()
         }
     }
 
@@ -124,12 +218,16 @@ class MoreFragment : Fragment() {
         if (!hidden && _binding != null) {
             refreshNetworkCounts()
             refreshUpdateStatus()
+            refreshDomainsDnsSummary()
+            refreshSyncSummary()
         }
     }
 
     override fun onDestroyView() {
         activeUpdateDialog?.dismiss()
         activeUpdateDialog = null
+        activeSyncDialog?.dismiss()
+        activeSyncDialog = null
         _binding = null
         super.onDestroyView()
     }
@@ -173,6 +271,193 @@ class MoreFragment : Fragment() {
     private fun renderLogsCount(lines: List<String>) {
         val b = _binding ?: return
         b.logsSubtitleText.text = getString(R.string.more_logs_subtitle, lines.size)
+    }
+
+    private fun allowClick(): Boolean {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastActionElapsedMs < 350L) return false
+        lastActionElapsedMs = now
+        return true
+    }
+
+    private fun resolveTargetNetworkId(): String {
+        val selected = VpnStateBus.selectedNetworkId.value?.trim().orEmpty()
+        if (selected.isNotEmpty()) return selected
+        return store.getDefaultNetworkId()
+            ?: store.loadNetworks().firstOrNull()?.id
+            ?: ""
+    }
+
+    private fun refreshDomainsDnsSummary() {
+        val b = _binding ?: return
+        val netId = resolveTargetNetworkId()
+        val meshOn = store.isMeshDnsEnabled()
+        val syncedRules = if (netId.isNotEmpty()) {
+            VpnStateBus.syncStatusMap.value[netId]?.syncedDomainRoutes
+                ?.takeIf { it.isNotEmpty() }
+                ?: store.loadSyncedDomainRoutes(netId)
+        } else {
+            emptyList()
+        }
+        val localRules = if (netId.isNotEmpty()) store.loadLocalDomainRoutes(netId) else emptyList()
+        val totalRules = DomainRouteMerger.mergeForCore(syncedRules, localRules).size
+        b.domainsDnsSubtitleText.text = if (meshOn) {
+            getString(R.string.more_domains_dns_on, totalRules)
+        } else {
+            getString(R.string.more_domains_dns_off, totalRules)
+        }
+    }
+
+    private fun refreshSyncSummary(
+        statusMap: Map<String, NetworkSyncRuntimeStatus> = VpnStateBus.syncStatusMap.value
+    ) {
+        val b = _binding ?: return
+        val netId = resolveTargetNetworkId()
+        if (netId.isEmpty()) {
+            b.syncStatusSubtitleText.text = getString(R.string.more_sync_not_configured)
+            b.syncPendingBanner.visibility = View.GONE
+            return
+        }
+        val cfg = store.loadSyncConfig(netId)
+        val stored = store.buildStoredSyncStatus(netId)
+        val runtime = statusMap[netId] ?: stored
+        val certDate = SyncStatusFormatter.formatCertDate(runtime.certNotAfterEpochSec)
+
+        b.syncStatusSubtitleText.text = when {
+            runtime.revoked ->
+                getString(R.string.more_sync_status_revoked)
+            runtime.lastError.isNotBlank() ->
+                getString(R.string.more_sync_status_error, runtime.lastError)
+            runtime.lastRollbackReason.isNotBlank() ->
+                getString(R.string.more_sync_status_rollback, runtime.lastRollbackReason)
+            !cfg.isConfigured() && !runtime.enabled && runtime.currentRev <= 0L ->
+                getString(R.string.more_sync_not_configured)
+            certDate.isNotEmpty() ->
+                getString(R.string.more_sync_status_rev_cert, runtime.currentRev, certDate)
+            else ->
+                getString(R.string.more_sync_status_rev, runtime.currentRev)
+        }
+
+        val dismissedRev = store.getDismissedPendingRev(netId)
+        val showPending = runtime.pendingApproval &&
+            (runtime.pendingRev <= 0L || runtime.pendingRev > dismissedRev)
+        if (showPending) {
+            b.syncPendingBanner.visibility = View.VISIBLE
+            b.syncPendingBannerText.text = getString(
+                R.string.more_sync_pending_banner,
+                runtime.pendingRev.coerceAtLeast(runtime.currentRev)
+            )
+        } else {
+            b.syncPendingBanner.visibility = View.GONE
+        }
+    }
+
+    private fun showSyncSettingsDialog() {
+        val netId = resolveTargetNetworkId()
+        if (netId.isEmpty()) {
+            Toast.makeText(requireContext(), R.string.more_sync_no_network, Toast.LENGTH_SHORT).show()
+            return
+        }
+        if (activeSyncDialog?.isShowing == true) return
+
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val pad = (16f * density).roundToInt()
+        val existing = store.loadSyncConfig(netId)
+
+        val container = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(pad, (8f * density).roundToInt(), pad, 0)
+        }
+        val urlInput = EditText(ctx).apply {
+            hint = ctx.getString(R.string.more_sync_url_hint)
+            setText(existing.controlPlaneUrl)
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_URI
+            maxLines = 1
+        }
+        val pubKeyInput = EditText(ctx).apply {
+            hint = ctx.getString(R.string.more_sync_pubkey_hint)
+            setText(existing.controlPlanePublicKey)
+            inputType = InputType.TYPE_CLASS_TEXT
+            maxLines = 2
+        }
+        val netIdInput = EditText(ctx).apply {
+            hint = ctx.getString(R.string.more_sync_network_id_hint)
+            setText(existing.cpNetworkId)
+            inputType = InputType.TYPE_CLASS_TEXT
+            maxLines = 1
+        }
+        val nodeIdInput = EditText(ctx).apply {
+            hint = ctx.getString(R.string.more_sync_node_id_hint)
+            setText(existing.cpNodeId)
+            inputType = InputType.TYPE_CLASS_TEXT
+            maxLines = 1
+        }
+        container.addView(urlInput)
+        container.addView(pubKeyInput)
+        container.addView(netIdInput)
+        container.addView(nodeIdInput)
+
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.more_sync_settings_title)
+            .setView(container)
+            .setNegativeButton(R.string.cancel, null)
+            .setPositiveButton(R.string.save, null)
+            .create()
+
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                urlInput.error = null
+                pubKeyInput.error = null
+                netIdInput.error = null
+                nodeIdInput.error = null
+
+                val url = urlInput.text.toString().trim()
+                val pubKey = pubKeyInput.text.toString().trim()
+                val cpNetId = netIdInput.text.toString().trim()
+                val cpNodeId = nodeIdInput.text.toString().trim()
+
+                val allBlank = url.isEmpty() && pubKey.isEmpty() && cpNetId.isEmpty() && cpNodeId.isEmpty()
+                if (!allBlank) {
+                    if (!SyncConfigValidator.isValidControlPlaneUrl(url)) {
+                        urlInput.error = ctx.getString(R.string.more_sync_invalid_url)
+                        return@setOnClickListener
+                    }
+                    if (!SyncConfigValidator.isValidEd25519PublicKeyBase64(pubKey)) {
+                        pubKeyInput.error = ctx.getString(R.string.more_sync_invalid_pubkey)
+                        return@setOnClickListener
+                    }
+                    if (cpNetId.isEmpty()) {
+                        netIdInput.error = ctx.getString(R.string.more_sync_required_field)
+                        return@setOnClickListener
+                    }
+                    if (cpNodeId.isEmpty()) {
+                        nodeIdInput.error = ctx.getString(R.string.more_sync_required_field)
+                        return@setOnClickListener
+                    }
+                }
+
+                val nextCfg = NetworkSyncConfig(
+                    controlPlaneUrl = url,
+                    controlPlanePublicKey = pubKey,
+                    cpNetworkId = cpNetId,
+                    cpNodeId = cpNodeId
+                )
+                store.saveSyncConfig(netId, nextCfg)
+                val state = VpnStateBus.state.value
+                if (state.running || state.connecting) {
+                    DabulaVpnService.configureSync(ctx, netId)
+                }
+                refreshSyncSummary()
+                Toast.makeText(ctx, R.string.more_sync_settings_saved, Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+        }
+        dialog.setOnDismissListener {
+            if (activeSyncDialog === dialog) activeSyncDialog = null
+        }
+        activeSyncDialog = dialog
+        dialog.show()
     }
 
     private fun resolveVersionName(): String {
