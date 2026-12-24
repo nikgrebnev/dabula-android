@@ -12,9 +12,12 @@
     <string name="connect">Connect</string>
     <string name="disconnect">Disconnect</string>
     <string name="scan_qr">Scan QR</string>
-    <string name="paste_qr">Paste QR</string>
+    <string name="paste_qr">Paste code</string>
+    <string name="pick_image">Pick image</string>
     <string name="paste_qr_title">Paste profile QR code</string>
     <string name="paste_qr_hint">dabula1:...</string>
+    <string name="paste_from_clipboard">Paste from clipboard</string>
+    <string name="clipboard_empty">Clipboard is empty.</string>
     <string name="apply">Apply</string>
     <string name="cancel">Cancel</string>
     <string name="reset_default">Reset (default)</string>
@@ -44,6 +47,13 @@
     <string name="qr_scan_instruction">Point the camera at a dabula1: provisioning QR code</string>
     <string name="qr_invalid">Invalid Dabula QR code: %1$s</string>
     <string name="qr_saved">Profile saved: %1$s</string>
+    <string name="qr_image_not_found">No QR code found in the selected image.</string>
+    <string name="qr_image_load_failed">Could not open the selected image.</string>
+    <string name="zoom_ratio_format">%.1f×</string>
+    <string name="zoom_toggle_desc">Cycle camera zoom</string>
+    <string name="torch_label">Flash</string>
+    <string name="torch_on_desc">Turn flashlight on</string>
+    <string name="torch_off_desc">Turn flashlight off</string>
     <string name="camera_permission_rationale">Camera permission is needed to scan QR codes, or you can paste the code manually.</string>
     <string name="camera_start_failed">Unable to start camera: %1$s</string>
 

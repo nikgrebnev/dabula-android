@@ -75,3 +75,17 @@ dependencies {
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
 }
+
+val copyDebugApk by tasks.registering {
+    val srcApk = layout.buildDirectory.file("outputs/apk/debug/app-debug.apk")
+    val dstApk = rootProject.layout.projectDirectory.file("dabula.apk")
+    inputs.file(srcApk)
+    outputs.file(dstApk)
+    doLast {
+        srcApk.get().asFile.copyTo(dstApk.asFile, overwrite = true)
+    }
+}
+
+tasks.matching { it.name == "assembleDebug" }.configureEach {
+    finalizedBy(copyDebugApk)
+}

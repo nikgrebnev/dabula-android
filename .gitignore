@@ -1,6 +1,9 @@
 # Built AAR binary (rebuilt via scripts/sync-aar.sh)
 app/libs/*.aar
 
+# Built APK outputs
+*.apk
+
 # Gradle / Android Studio / local build outputs
 .gradle/
 .idea/

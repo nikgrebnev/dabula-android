@@ -13,8 +13,11 @@
     <string name="disconnect">Отключить</string>
     <string name="scan_qr">Сканировать QR</string>
     <string name="paste_qr">Вставить код</string>
+    <string name="pick_image">Выбрать фото</string>
     <string name="paste_qr_title">Вставить QR-код профиля</string>
     <string name="paste_qr_hint">dabula1:...</string>
+    <string name="paste_from_clipboard">Вставить из буфера</string>
+    <string name="clipboard_empty">Буфер обмена пуст.</string>
     <string name="apply">Применить</string>
     <string name="cancel">Отмена</string>
     <string name="reset_default">Сбросить (по умолчанию)</string>
@@ -44,6 +47,13 @@
     <string name="qr_scan_instruction">Наведите камеру на QR-код dabula1:</string>
     <string name="qr_invalid">Некорректный QR-код Dabula: %1$s</string>
     <string name="qr_saved">Профиль сохранён: %1$s</string>
+    <string name="qr_image_not_found">На выбранном изображении QR-код не найден.</string>
+    <string name="qr_image_load_failed">Не удалось открыть выбранное изображение.</string>
+    <string name="zoom_ratio_format">%.1f×</string>
+    <string name="zoom_toggle_desc">Переключить масштаб камеры</string>
+    <string name="torch_label">Фонарик</string>
+    <string name="torch_on_desc">Включить фонарик</string>
+    <string name="torch_off_desc">Выключить фонарик</string>
     <string name="camera_permission_rationale">Для сканирования QR-кода нужен доступ к камере, либо можно вставить код вручную.</string>
     <string name="camera_start_failed">Не удалось запустить камеру: %1$s</string>
 
