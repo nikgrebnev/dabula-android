@@ -1,0 +1,22 @@
+# Built AAR binary (rebuilt via scripts/sync-aar.sh)
+app/libs/*.aar
+
+# Gradle / Android Studio / local build outputs
+.gradle/
+.idea/
+build/
+app/build/
+local.properties
+*.iml
+captures/
+.cxx/
+
+# Signing keys & keystores
+*.jks
+*.keystore
+*.p12
+
+# OS / editor noise
+.DS_Store
+*.swp
+*~

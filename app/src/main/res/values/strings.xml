@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dabula VPN</string>
+
+    <!-- Navigation tabs -->
+    <string name="tab_vpn">VPN</string>
+    <string name="tab_map">Map</string>
+    <string name="tab_apps">Apps</string>
+
+    <!-- Top bar & VPN controls -->
+    <string name="connect">Connect</string>
+    <string name="disconnect">Disconnect</string>
+    <string name="scan_qr">Scan QR</string>
+    <string name="paste_qr">Paste QR</string>
+    <string name="paste_qr_title">Paste profile QR code</string>
+    <string name="paste_qr_hint">dabula1:...</string>
+    <string name="apply">Apply</string>
+    <string name="cancel">Cancel</string>
+    <string name="reset_default">Reset (default)</string>
+    <string name="save">Save</string>
+
+    <!-- Statuses -->
+    <string name="status_disconnected">Disconnected</string>
+    <string name="status_connecting">Connecting…</string>
+    <string name="status_connected">Connected</string>
+    <string name="status_stopping">Stopping…</string>
+    <string name="status_error">Error</string>
+    <string name="no_profile">No profile</string>
+    <string name="active_exit_badge">Exit: %1$s</string>
+    <string name="active_exit_auto">Auto</string>
+    <string name="profile_badge">%1$s (%2$s)</string>
+
+    <!-- Placeholder cards for WebView tabs -->
+    <string name="placeholder_no_profile_title">Scan a Dabula QR profile</string>
+    <string name="placeholder_no_profile_body">Scan or paste a dabula1: QR code to configure your encrypted VPN tunnel.</string>
+    <string name="placeholder_disconnected_title">VPN is disconnected</string>
+    <string name="placeholder_disconnected_body">Connect to open the local VPN panel and live network map.</string>
+    <string name="blocked_external_url">External navigation blocked; only local 127.0.0.1 control UI is allowed.</string>
+    <string name="retry">Retry</string>
+    <string name="webview_load_failed">Failed to load local control UI.</string>
+
+    <!-- QR Scanner -->
+    <string name="qr_scan_instruction">Point the camera at a dabula1: provisioning QR code</string>
+    <string name="qr_invalid">Invalid Dabula QR code: %1$s</string>
+    <string name="qr_saved">Profile saved: %1$s</string>
+    <string name="camera_permission_rationale">Camera permission is needed to scan QR codes, or you can paste the code manually.</string>
+    <string name="camera_start_failed">Unable to start camera: %1$s</string>
+
+    <!-- Apps tab -->
+    <string name="split_mode_all">All via VPN</string>
+    <string name="split_mode_exclude">All except selected</string>
+    <string name="split_mode_include">Selected only</string>
+    <string name="apply_vpn_changes">Apply VPN changes</string>
+    <string name="apply_vpn_changes_hint">Split-tunneling settings changed</string>
+    <string name="search_apps_hint">Search apps…</string>
+    <string name="show_system_apps">System apps</string>
+    <string name="apps_count">%1$d apps</string>
+    <string name="app_exits_button">Exits</string>
+    <string name="app_exits_dialog_title">Exit nodes for app</string>
+    <string name="app_exits_default">Default (auto)</string>
+    <string name="app_exits_count">%1$d exit(s)</string>
+    <string name="app_exits_no_exits">Connect VPN or scan a profile with exits first.</string>
+    <string name="app_exits_shared_uid_note">Shared Android UID (%1$d): rules also apply to %2$s.</string>
+    <string name="app_exits_api_notice">Per-app exit routing requires Android 10+. Per-app split tunneling works on Android 8+.</string>
+    <string name="app_not_routed_via_vpn">Excluded from VPN</string>
+    <string name="include_mode_empty_warning">No apps selected for "Selected only" mode; keeping own package excluded until apps are chosen.</string>
+    <string name="vpn_permission_denied">VPN permission was not granted.</string>
+    <string name="missing_vpn_ip">Profile VPN IP is missing.</string>
+
+    <!-- Notification -->
+    <string name="notification_channel_name">VPN Status</string>
+    <string name="notification_channel_desc">Shows Dabula VPN tunnel status and active exit node.</string>
+    <string name="notification_title_running">Dabula VPN active</string>
+    <string name="notification_title_connecting">Dabula VPN connecting</string>
+    <string name="notification_text_exit">VPN IP: %1$s • Exit: %2$s</string>
+    <string name="notification_text_ip">VPN IP: %1$s</string>
+
+    <!-- Quick Settings Tile -->
+    <string name="tile_subtitle_off">Off</string>
+    <string name="tile_subtitle_on">On (%1$s)</string>
+</resources>

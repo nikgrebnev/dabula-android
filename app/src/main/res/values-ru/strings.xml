@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Dabula VPN</string>
+
+    <!-- Navigation tabs -->
+    <string name="tab_vpn">VPN</string>
+    <string name="tab_map">Карта</string>
+    <string name="tab_apps">Приложения</string>
+
+    <!-- Top bar & VPN controls -->
+    <string name="connect">Подключить</string>
+    <string name="disconnect">Отключить</string>
+    <string name="scan_qr">Сканировать QR</string>
+    <string name="paste_qr">Вставить код</string>
+    <string name="paste_qr_title">Вставить QR-код профиля</string>
+    <string name="paste_qr_hint">dabula1:...</string>
+    <string name="apply">Применить</string>
+    <string name="cancel">Отмена</string>
+    <string name="reset_default">Сбросить (по умолчанию)</string>
+    <string name="save">Сохранить</string>
+
+    <!-- Statuses -->
+    <string name="status_disconnected">Отключён</string>
+    <string name="status_connecting">Подключение…</string>
+    <string name="status_connected">Подключён</string>
+    <string name="status_stopping">Остановка…</string>
+    <string name="status_error">Ошибка</string>
+    <string name="no_profile">Нет профиля</string>
+    <string name="active_exit_badge">Выход: %1$s</string>
+    <string name="active_exit_auto">Авто</string>
+    <string name="profile_badge">%1$s (%2$s)</string>
+
+    <!-- Placeholder cards for WebView tabs -->
+    <string name="placeholder_no_profile_title">Отсканируйте QR-профиль Dabula</string>
+    <string name="placeholder_no_profile_body">Отсканируйте или вставьте код dabula1:, чтобы настроить зашифрованный VPN-туннель.</string>
+    <string name="placeholder_disconnected_title">VPN отключён</string>
+    <string name="placeholder_disconnected_body">Подключите VPN, чтобы открыть локальную панель управления и карту сети.</string>
+    <string name="blocked_external_url">Внешние переходы запрещены; разрешён только локальный интерфейс 127.0.0.1.</string>
+    <string name="retry">Повторить</string>
+    <string name="webview_load_failed">Не удалось загрузить локальный интерфейс.</string>
+
+    <!-- QR Scanner -->
+    <string name="qr_scan_instruction">Наведите камеру на QR-код dabula1:</string>
+    <string name="qr_invalid">Некорректный QR-код Dabula: %1$s</string>
+    <string name="qr_saved">Профиль сохранён: %1$s</string>
+    <string name="camera_permission_rationale">Для сканирования QR-кода нужен доступ к камере, либо можно вставить код вручную.</string>
+    <string name="camera_start_failed">Не удалось запустить камеру: %1$s</string>
+
+    <!-- Apps tab -->
+    <string name="split_mode_all">Все через VPN</string>
+    <string name="split_mode_exclude">Все, кроме выбранных</string>
+    <string name="split_mode_include">Только выбранные</string>
+    <string name="apply_vpn_changes">Применить изменения VPN</string>
+    <string name="apply_vpn_changes_hint">Настройки раздельного туннелирования изменены</string>
+    <string name="search_apps_hint">Поиск приложений…</string>
+    <string name="show_system_apps">Системные приложения</string>
+    <string name="apps_count">%1$d прил.</string>
+    <string name="app_exits_button">Точки выхода</string>
+    <string name="app_exits_dialog_title">Точки выхода для приложения</string>
+    <string name="app_exits_default">По умолчанию (авто)</string>
+    <string name="app_exits_count">%1$d выход(ов)</string>
+    <string name="app_exits_no_exits">Сначала подключите VPN или отсканируйте профиль со списком выходов.</string>
+    <string name="app_exits_shared_uid_note">Общий Android UID (%1$d): правила также применяются к %2$s.</string>
+    <string name="app_exits_api_notice">Выбор точек выхода для каждого приложения требует Android 10+. Раздельное туннелирование по приложениям работает на Android 8+.</string>
+    <string name="app_not_routed_via_vpn">Вне VPN</string>
+    <string name="include_mode_empty_warning">В режиме «Только выбранные» не отмечено ни одного приложения; приложение VPN остаётся исключённым.</string>
+    <string name="vpn_permission_denied">Разрешение на VPN не предоставлено.</string>
+    <string name="missing_vpn_ip">В профиле отсутствует VPN IP-адрес.</string>
+
+    <!-- Notification -->
+    <string name="notification_channel_name">Статус VPN</string>
+    <string name="notification_channel_desc">Показывает состояние туннеля Dabula VPN и активную точку выхода.</string>
+    <string name="notification_title_running">Dabula VPN активен</string>
+    <string name="notification_title_connecting">Dabula VPN подключается</string>
+    <string name="notification_text_exit">VPN IP: %1$s • Выход: %2$s</string>
+    <string name="notification_text_ip">VPN IP: %1$s</string>
+
+    <!-- Quick Settings Tile -->
+    <string name="tile_subtitle_off">Выкл</string>
+    <string name="tile_subtitle_on">Вкл (%1$s)</string>
+</resources>

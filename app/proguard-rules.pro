@@ -1,0 +1,3 @@
+-keep class org.dabula.vpn.core.** { *; }
+-keep class go.** { *; }
+-dontwarn go.**
