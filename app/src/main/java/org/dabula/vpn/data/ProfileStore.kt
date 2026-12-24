@@ -423,6 +423,78 @@ object MultiNetworkStorage {
     }
 }
 
+data class SplitTunnelMemoryState(
+    val mode: SplitMode,
+    val selectedPackages: Set<String>,
+    val excludedPackages: Set<String>?,
+    val includedPackages: Set<String>?
+)
+
+object SplitModeMemory {
+    fun resolveExcluded(state: SplitTunnelMemoryState): Set<String> {
+        state.excludedPackages?.let { return it }
+        return if (state.mode == SplitMode.EXCLUDE_SELECTED) state.selectedPackages else emptySet()
+    }
+
+    fun resolveIncluded(state: SplitTunnelMemoryState): Set<String> {
+        state.includedPackages?.let { return it }
+        return if (state.mode == SplitMode.INCLUDE_ONLY) state.selectedPackages else emptySet()
+    }
+
+    fun withSelectedPackages(
+        state: SplitTunnelMemoryState,
+        packages: Set<String>
+    ): SplitTunnelMemoryState {
+        val clean = packages.toSet()
+        val excluded = resolveExcluded(state)
+        val included = resolveIncluded(state)
+        return if (state.mode == SplitMode.INCLUDE_ONLY) {
+            state.copy(
+                selectedPackages = clean,
+                excludedPackages = excluded,
+                includedPackages = clean
+            )
+        } else {
+            state.copy(
+                selectedPackages = clean,
+                excludedPackages = clean,
+                includedPackages = included
+            )
+        }
+    }
+
+    fun switchMode(
+        state: SplitTunnelMemoryState,
+        includeOnly: Boolean
+    ): Pair<SplitTunnelMemoryState, Set<String>> {
+        val baseExcluded = resolveExcluded(state)
+        val baseIncluded = resolveIncluded(state)
+        val savedExcluded = when (state.mode) {
+            SplitMode.INCLUDE_ONLY -> baseExcluded
+            SplitMode.EXCLUDE_SELECTED -> state.selectedPackages.toSet()
+            SplitMode.ALL -> emptySet()
+        }
+        val savedIncluded = when (state.mode) {
+            SplitMode.INCLUDE_ONLY -> state.selectedPackages.toSet()
+            else -> baseIncluded
+        }
+
+        val target = if (includeOnly) savedIncluded else savedExcluded
+        val nextMode = when {
+            includeOnly -> SplitMode.INCLUDE_ONLY
+            target.isEmpty() -> SplitMode.ALL
+            else -> SplitMode.EXCLUDE_SELECTED
+        }
+        val nextState = SplitTunnelMemoryState(
+            mode = nextMode,
+            selectedPackages = target,
+            excludedPackages = savedExcluded,
+            includedPackages = savedIncluded
+        )
+        return nextState to target
+    }
+}
+
 class ProfileStore private constructor(context: Context) {
 
     private val appContext = context.applicationContext
@@ -871,7 +943,14 @@ class ProfileStore private constructor(context: Context) {
 
     @Synchronized
     fun setSelectedPackages(packages: Set<String>) {
-        requirePrefs().edit().putStringSet(KEY_SELECTED_PACKAGES, packages.toSet()).apply()
+        val storePrefs = requirePrefs()
+        val state = readSplitMemoryStateLocked(storePrefs)
+        val next = SplitModeMemory.withSelectedPackages(state, packages)
+        val editor = storePrefs.edit()
+            .putStringSet(KEY_SELECTED_PACKAGES, next.selectedPackages)
+        next.excludedPackages?.let { editor.putStringSet(KEY_EXCLUDED_PACKAGES, it) }
+        next.includedPackages?.let { editor.putStringSet(KEY_INCLUDED_PACKAGES, it) }
+        editor.apply()
     }
 
     @Synchronized
@@ -884,6 +963,71 @@ class ProfileStore private constructor(context: Context) {
         }
         setSelectedPackages(updated)
         return updated
+    }
+
+    @Synchronized
+    fun getExcludedPackages(): Set<String> {
+        val storePrefs = prefs ?: return emptySet()
+        val state = readSplitMemoryStateLocked(storePrefs)
+        if (state.excludedPackages != null) {
+            return state.excludedPackages
+        }
+        val seeded = SplitModeMemory.resolveExcluded(state)
+        storePrefs.edit().putStringSet(KEY_EXCLUDED_PACKAGES, seeded).apply()
+        return seeded
+    }
+
+    @Synchronized
+    fun getIncludedPackages(): Set<String> {
+        val storePrefs = prefs ?: return emptySet()
+        val state = readSplitMemoryStateLocked(storePrefs)
+        if (state.includedPackages != null) {
+            return state.includedPackages
+        }
+        val seeded = SplitModeMemory.resolveIncluded(state)
+        storePrefs.edit().putStringSet(KEY_INCLUDED_PACKAGES, seeded).apply()
+        return seeded
+    }
+
+    @Synchronized
+    fun getExcludedPackagesCount(): Int = getExcludedPackages().size
+
+    @Synchronized
+    fun getIncludedPackagesCount(): Int = getIncludedPackages().size
+
+    @Synchronized
+    fun switchRoutingMode(includeOnly: Boolean): Set<String> {
+        val storePrefs = requirePrefs()
+        val state = readSplitMemoryStateLocked(storePrefs)
+        val (next, target) = SplitModeMemory.switchMode(state, includeOnly)
+        val editor = storePrefs.edit()
+            .putString(KEY_SPLIT_MODE, next.mode.name)
+            .putStringSet(KEY_SELECTED_PACKAGES, next.selectedPackages)
+        next.excludedPackages?.let { editor.putStringSet(KEY_EXCLUDED_PACKAGES, it) }
+        next.includedPackages?.let { editor.putStringSet(KEY_INCLUDED_PACKAGES, it) }
+        editor.apply()
+        return target.toSet()
+    }
+
+    private fun readSplitMemoryStateLocked(storePrefs: SharedPreferences): SplitTunnelMemoryState {
+        val mode = getSplitMode()
+        val selected = storePrefs.getStringSet(KEY_SELECTED_PACKAGES, emptySet())?.toSet() ?: emptySet()
+        val excluded = if (storePrefs.contains(KEY_EXCLUDED_PACKAGES)) {
+            storePrefs.getStringSet(KEY_EXCLUDED_PACKAGES, emptySet())?.toSet() ?: emptySet()
+        } else {
+            null
+        }
+        val included = if (storePrefs.contains(KEY_INCLUDED_PACKAGES)) {
+            storePrefs.getStringSet(KEY_INCLUDED_PACKAGES, emptySet())?.toSet() ?: emptySet()
+        } else {
+            null
+        }
+        return SplitTunnelMemoryState(
+            mode = mode,
+            selectedPackages = selected,
+            excludedPackages = excluded,
+            includedPackages = included
+        )
     }
 
     @Synchronized
@@ -1010,6 +1154,8 @@ class ProfileStore private constructor(context: Context) {
         private const val KEY_PROFILE_SUMMARY_JSON = "profile_summary_json"
         private const val KEY_SPLIT_MODE = "split_mode"
         private const val KEY_SELECTED_PACKAGES = "selected_packages"
+        private const val KEY_EXCLUDED_PACKAGES = "split_excluded_packages"
+        private const val KEY_INCLUDED_PACKAGES = "split_included_packages"
         private const val KEY_PER_APP_EXITS = "per_app_exits"
         private const val KEY_SHOW_SYSTEM_APPS = "show_system_apps"
         private const val KEY_NETWORKS_JSON = "networks_json"

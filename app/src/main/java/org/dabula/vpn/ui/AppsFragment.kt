@@ -142,6 +142,7 @@ class AppsFragment : Fragment() {
     private var activeFilter: FilterTab = FilterTab.ALL
     private var appliedBypassSnapshot: BypassSnapshot = BypassSnapshot(SplitMode.ALL, emptySet())
     private var renderJob: Job? = null
+    private var updatingModeToggle: Boolean = false
 
     private data class StateRenderKey(
         val running: Boolean,
@@ -190,7 +191,11 @@ class AppsFragment : Fragment() {
         }
 
         binding.moreOptionsButton.setOnClickListener { showOptionsMenu() }
-        binding.whitelistDisableButton.setOnClickListener { setWhitelistModeEnabled(false) }
+        binding.appsModeToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked || updatingModeToggle) return@addOnButtonCheckedListener
+            val includeOnly = checkedId == R.id.appsModeSelectedButton
+            switchRoutingMode(includeOnly)
+        }
 
         binding.applyBypassUndoButton.setOnClickListener { discardPendingBypassChanges() }
         binding.applyBypassApplyButton.setOnClickListener { applyPendingBypassChanges() }
@@ -244,7 +249,7 @@ class AppsFragment : Fragment() {
                                 store.getProfileSummary()?.exits ?: emptyList()
                             }
                             appliedBypassSnapshot = resolveAppliedBypassSnapshot(state)
-                            updateWhitelistBanner()
+                            updateModeToggle()
                             updatePendingBypassBar()
                             renderFilteredList()
                         }
@@ -252,6 +257,7 @@ class AppsFragment : Fragment() {
                 launch {
                     VpnStateBus.appliedSplitConfig.collect {
                         appliedBypassSnapshot = resolveAppliedBypassSnapshot()
+                        updateModeToggle()
                         updatePendingBypassBar()
                     }
                 }
@@ -278,7 +284,7 @@ class AppsFragment : Fragment() {
             }
         }
 
-        updateWhitelistBanner()
+        updateModeToggle()
         updatePendingBypassBar()
         loadInstalledApps()
     }
@@ -333,7 +339,7 @@ class AppsFragment : Fragment() {
             showErrorSnackbar(err.message ?: "Storage error")
             return
         }
-        updateWhitelistBanner()
+        updateModeToggle()
         updatePendingBypassBar()
         renderFilteredList()
     }
@@ -344,7 +350,7 @@ class AppsFragment : Fragment() {
             store.getProfileSummary()?.exits ?: emptyList()
         }
         appliedBypassSnapshot = resolveAppliedBypassSnapshot()
-        updateWhitelistBanner()
+        updateModeToggle()
         updatePendingBypassBar()
         renderFilteredList()
     }
@@ -371,15 +377,10 @@ class AppsFragment : Fragment() {
     private fun showOptionsMenu() {
         val popup = PopupMenu(requireContext(), binding.moreOptionsButton)
         val showSystem = store.getShowSystemApps()
-        val whitelistActive = store.getSplitMode() == SplitMode.INCLUDE_ONLY
 
         popup.menu.add(Menu.NONE, MENU_SYSTEM_APPS, 0, R.string.apps_menu_system).apply {
             isCheckable = true
             isChecked = showSystem
-        }
-        popup.menu.add(Menu.NONE, MENU_WHITELIST_MODE, 1, R.string.apps_menu_whitelist).apply {
-            isCheckable = true
-            isChecked = whitelistActive
         }
 
         popup.setOnMenuItemClickListener { item ->
@@ -395,24 +396,19 @@ class AppsFragment : Fragment() {
                     true
                 }
 
-                MENU_WHITELIST_MODE -> {
-                    setWhitelistModeEnabled(store.getSplitMode() != SplitMode.INCLUDE_ONLY)
-                    true
-                }
-
                 else -> false
             }
         }
         popup.show()
     }
 
-    private fun setWhitelistModeEnabled(enabled: Boolean) {
-        val nextMode = if (enabled) SplitMode.INCLUDE_ONLY else SplitMode.ALL
-        if (store.getSplitMode() == nextMode) return
+    private fun switchRoutingMode(includeOnly: Boolean) {
+        val currentlyIncludeOnly = store.getSplitMode() == SplitMode.INCLUDE_ONLY
+        if (currentlyIncludeOnly == includeOnly) return
         runCatching {
-            store.setSelectedPackages(emptySet())
-            store.setSplitMode(nextMode)
+            store.switchRoutingMode(includeOnly)
         }.onFailure { err ->
+            updateModeToggle()
             showErrorSnackbar(err.message ?: "Storage error")
             return
         }
@@ -420,15 +416,29 @@ class AppsFragment : Fragment() {
         if (!state.running && !state.connecting) {
             appliedBypassSnapshot = readCurrentBypassSnapshot()
         }
-        updateWhitelistBanner()
+        updateModeToggle()
         updatePendingBypassBar()
         renderFilteredList()
     }
 
-    private fun updateWhitelistBanner() {
+    private fun updateModeToggle() {
         if (_binding == null || !::store.isInitialized) return
-        val isWhitelist = store.getSplitMode() == SplitMode.INCLUDE_ONLY
-        binding.whitelistBanner.visibility = if (isWhitelist) View.VISIBLE else View.GONE
+        val isIncludeOnly = store.getSplitMode() == SplitMode.INCLUDE_ONLY
+        val includedCount = store.getIncludedPackagesCount()
+        updatingModeToggle = true
+        try {
+            binding.appsModeToggle.check(
+                if (isIncludeOnly) R.id.appsModeSelectedButton else R.id.appsModeAllButton
+            )
+        } finally {
+            updatingModeToggle = false
+        }
+        binding.appsModeAllButton.text = getString(R.string.routing_mode_all_short)
+        binding.appsModeSelectedButton.text = if (includedCount > 0) {
+            "${getString(R.string.routing_mode_selected_short)} ($includedCount)"
+        } else {
+            getString(R.string.routing_mode_selected_short)
+        }
     }
 
     private fun updatePendingBypassBar() {
@@ -546,7 +556,7 @@ class AppsFragment : Fragment() {
         if (!state.running && !state.connecting) {
             appliedBypassSnapshot = readCurrentBypassSnapshot()
         }
-        updateWhitelistBanner()
+        updateModeToggle()
         updatePendingBypassBar()
         renderFilteredList()
 
@@ -716,7 +726,6 @@ class AppsFragment : Fragment() {
 
     companion object {
         private const val MENU_SYSTEM_APPS = 1
-        private const val MENU_WHITELIST_MODE = 2
         private const val INSTALLED_APPS_CACHE_TTL_MS = 60_000L
 
         @Volatile

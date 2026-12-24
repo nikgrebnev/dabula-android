@@ -23,6 +23,7 @@ import org.dabula.vpn.model.ExitEntry
 import org.dabula.vpn.model.LiveStatsSnapshot
 import org.dabula.vpn.model.MultiNodeStatus
 import org.dabula.vpn.model.NetworkRuntimeStatus
+import org.dabula.vpn.model.SplitMode
 import org.dabula.vpn.model.StoredNetworkProfile
 import org.dabula.vpn.model.TrafficFormatter
 import org.dabula.vpn.model.VpnRuntimeState
@@ -41,6 +42,7 @@ class HomeFragment : Fragment() {
         get() = activity as? MainHostActions
 
     private var optimisticSelection: Pair<String, String>? = null
+    private var updatingRoutingToggle: Boolean = false
     private val clearOptimisticRunnable = Runnable {
         if (optimisticSelection != null) {
             optimisticSelection = null
@@ -109,6 +111,14 @@ class HomeFragment : Fragment() {
         }
         binding.liveSpeedRow.setOnClickListener {
             host?.navigateToTab(R.id.nav_stats)
+        }
+        binding.routingModeToggle.addOnButtonCheckedListener { _, checkedId, isChecked ->
+            if (!isChecked || updatingRoutingToggle) return@addOnButtonCheckedListener
+            val includeOnly = checkedId == R.id.modeSelectedAppsButton
+            onRoutingModeToggled(includeOnly)
+        }
+        binding.routingModeSummaryRow.setOnClickListener {
+            host?.navigateToTab(R.id.nav_apps)
         }
 
         observeRuntimeFlows()
@@ -316,6 +326,7 @@ class HomeFragment : Fragment() {
             defaultNetName = defaultNetName
         )
         renderLiveSpeed(state, VpnStateBus.liveStats.value)
+        renderRoutingModeCard()
 
         b.exitsHintText.visibility = if (state.running) View.GONE else View.VISIBLE
 
@@ -557,6 +568,75 @@ class HomeFragment : Fragment() {
                 }
                 b.heroVpnIpPill.visibility = View.GONE
             }
+        }
+    }
+
+    private fun renderRoutingModeCard() {
+        val b = _binding ?: return
+        val mode = store.getSplitMode()
+        val isSelectedOnly = mode == SplitMode.INCLUDE_ONLY
+        val excludedCount = store.getExcludedPackagesCount()
+        val includedCount = store.getIncludedPackagesCount()
+
+        updatingRoutingToggle = true
+        try {
+            b.routingModeToggle.check(
+                if (isSelectedOnly) R.id.modeSelectedAppsButton else R.id.modeAllAppsButton
+            )
+        } finally {
+            updatingRoutingToggle = false
+        }
+
+        b.modeAllAppsButton.text = getString(R.string.routing_mode_all_short)
+        b.modeSelectedAppsButton.text = if (includedCount > 0) {
+            "${getString(R.string.routing_mode_selected_short)} ($includedCount)"
+        } else {
+            getString(R.string.routing_mode_selected_short)
+        }
+
+        b.routingModeSummaryText.text = if (isSelectedOnly) {
+            if (includedCount > 0) {
+                getString(R.string.routing_mode_selected_summary, includedCount)
+            } else {
+                getString(R.string.routing_mode_selected_empty)
+            }
+        } else {
+            if (excludedCount > 0) {
+                getString(R.string.routing_mode_all_summary_excl, excludedCount)
+            } else {
+                getString(R.string.routing_mode_all_summary_none)
+            }
+        }
+    }
+
+    private fun onRoutingModeToggled(includeOnly: Boolean) {
+        val b = _binding ?: return
+        val currentlyIncludeOnly = store.getSplitMode() == SplitMode.INCLUDE_ONLY
+        if (includeOnly == currentlyIncludeOnly) return
+
+        b.routingModeToggle.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+        val restored = runCatching {
+            store.switchRoutingMode(includeOnly)
+        }.getOrElse { err ->
+            renderRoutingModeCard()
+            Snackbar.make(b.root, err.message ?: "Storage error", Snackbar.LENGTH_SHORT).show()
+            return
+        }
+
+        renderAll()
+        val snackAnchor = activity?.findViewById<View>(R.id.fragmentContainer) ?: b.root
+        val state = VpnStateBus.state.value
+        if (includeOnly && restored.isEmpty()) {
+            host?.navigateToTab(R.id.nav_apps)
+            Snackbar.make(snackAnchor, R.string.routing_mode_pick_apps_toast, Snackbar.LENGTH_SHORT).show()
+        } else if (state.running || state.connecting) {
+            DabulaVpnService.reapplySplit(requireContext())
+            val msgRes = if (includeOnly) {
+                R.string.routing_mode_applied_selected
+            } else {
+                R.string.routing_mode_applied_all
+            }
+            Snackbar.make(snackAnchor, msgRes, Snackbar.LENGTH_SHORT).show()
         }
     }
 

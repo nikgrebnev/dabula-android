@@ -1,10 +1,13 @@
 package org.dabula.vpn.ui
 
+import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
+import android.widget.Toast
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -50,6 +53,17 @@ class MoreFragment : Fragment() {
         }
         binding.mapRow.setOnClickListener {
             startActivity(WebToolActivity.createIntent(requireContext(), WebToolActivity.MODE_MAP))
+        }
+        binding.alwaysOnVpnRow.setOnClickListener {
+            try {
+                startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
+            } catch (_: Exception) {
+                Toast.makeText(
+                    requireContext(),
+                    R.string.more_always_on_unavailable,
+                    Toast.LENGTH_SHORT
+                ).show()
+            }
         }
         binding.logsRow.setOnClickListener {
             if (childFragmentManager.findFragmentByTag(LogsBottomSheet.TAG) == null) {

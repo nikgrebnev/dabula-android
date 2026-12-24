@@ -1,5 +1,7 @@
 package org.dabula.vpn
 
+import org.dabula.vpn.data.SplitModeMemory
+import org.dabula.vpn.data.SplitTunnelMemoryState
 import org.dabula.vpn.model.AppNetworkRoute
 import org.dabula.vpn.model.SplitMode
 import org.dabula.vpn.ui.AppRoutingKind
@@ -169,5 +171,65 @@ class AppsRoutingStateTest {
         )
         assertEquals(SplitMode.INCLUDE_ONLY, promoted.mode)
         assertEquals(setOf("com.example.browser", "com.example.video", "com.example.bank"), promoted.packages)
+    }
+
+    @Test
+    fun switchModePreservesExcludedAndIncludedBucketsIndependently() {
+        // Legacy user starts in EXCLUDE_SELECTED with two excluded apps, no dedicated bucket keys yet
+        val legacyExclude = SplitTunnelMemoryState(
+            mode = SplitMode.EXCLUDE_SELECTED,
+            selectedPackages = setOf("com.example.bank", "com.example.gosuslugi"),
+            excludedPackages = null,
+            includedPackages = null
+        )
+        assertEquals(setOf("com.example.bank", "com.example.gosuslugi"), SplitModeMemory.resolveExcluded(legacyExclude))
+        assertEquals(emptySet<String>(), SplitModeMemory.resolveIncluded(legacyExclude))
+
+        // Switch to Selected-only: excluded list is preserved, included starts empty
+        val (inIncludeEmpty, restoredIncludeEmpty) = SplitModeMemory.switchMode(legacyExclude, includeOnly = true)
+        assertEquals(SplitMode.INCLUDE_ONLY, inIncludeEmpty.mode)
+        assertEquals(emptySet<String>(), restoredIncludeEmpty)
+        assertEquals(emptySet<String>(), inIncludeEmpty.selectedPackages)
+        assertEquals(setOf("com.example.bank", "com.example.gosuslugi"), inIncludeEmpty.excludedPackages)
+
+        // Pick apps for Selected-only mode
+        val inIncludeWithApps = SplitModeMemory.withSelectedPackages(
+            inIncludeEmpty,
+            setOf("com.example.youtube", "com.example.telegram")
+        )
+        assertEquals(setOf("com.example.youtube", "com.example.telegram"), inIncludeWithApps.includedPackages)
+        assertEquals(setOf("com.example.bank", "com.example.gosuslugi"), inIncludeWithApps.excludedPackages)
+
+        // Switch back to All apps: restores excluded list and sets EXCLUDE_SELECTED
+        val (backToExclude, restoredExclude) = SplitModeMemory.switchMode(inIncludeWithApps, includeOnly = false)
+        assertEquals(SplitMode.EXCLUDE_SELECTED, backToExclude.mode)
+        assertEquals(setOf("com.example.bank", "com.example.gosuslugi"), restoredExclude)
+        assertEquals(setOf("com.example.bank", "com.example.gosuslugi"), backToExclude.selectedPackages)
+        assertEquals(setOf("com.example.youtube", "com.example.telegram"), backToExclude.includedPackages)
+
+        // Switch again to Selected-only: restores included apps!
+        val (backToInclude, restoredInclude) = SplitModeMemory.switchMode(backToExclude, includeOnly = true)
+        assertEquals(SplitMode.INCLUDE_ONLY, backToInclude.mode)
+        assertEquals(setOf("com.example.youtube", "com.example.telegram"), restoredInclude)
+        assertEquals(setOf("com.example.youtube", "com.example.telegram"), backToInclude.selectedPackages)
+        assertEquals(setOf("com.example.bank", "com.example.gosuslugi"), backToInclude.excludedPackages)
+    }
+
+    @Test
+    fun switchModeHandlesEmptyExcludedAsAllAndLegacyIncludeSeed() {
+        val legacyInclude = SplitTunnelMemoryState(
+            mode = SplitMode.INCLUDE_ONLY,
+            selectedPackages = setOf("com.example.browser"),
+            excludedPackages = null,
+            includedPackages = null
+        )
+        val (toAll, restoredAll) = SplitModeMemory.switchMode(legacyInclude, includeOnly = false)
+        assertEquals(SplitMode.ALL, toAll.mode)
+        assertEquals(emptySet<String>(), restoredAll)
+        assertEquals(setOf("com.example.browser"), toAll.includedPackages)
+
+        val (backToInclude, restoredInclude) = SplitModeMemory.switchMode(toAll, includeOnly = true)
+        assertEquals(SplitMode.INCLUDE_ONLY, backToInclude.mode)
+        assertEquals(setOf("com.example.browser"), restoredInclude)
     }
 }
