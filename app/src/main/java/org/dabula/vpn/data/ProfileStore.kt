@@ -5,8 +5,12 @@ import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import org.dabula.vpn.model.AppNetworkRoute
+import org.dabula.vpn.model.NetworkIdGenerator
 import org.dabula.vpn.model.ProfileSummary
+import org.dabula.vpn.model.ResolvedAppRoute
 import org.dabula.vpn.model.SplitMode
+import org.dabula.vpn.model.StoredNetworkProfile
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.GeneralSecurityException
@@ -62,6 +66,236 @@ object AppExitRuleEncoder {
     }
 }
 
+data class MultiNetworkState(
+    val networks: List<StoredNetworkProfile>,
+    val defaultNetworkId: String?,
+    val appRoutes: Map<String, AppNetworkRoute>
+)
+
+data class MigrationOutcome(
+    val state: MultiNetworkState,
+    val migratedNetworks: Boolean,
+    val migratedRoutes: Boolean
+)
+
+object MultiNetworkStorage {
+    fun normalizeDefaultNetworkId(
+        networks: List<StoredNetworkProfile>,
+        currentDefaultId: String?
+    ): String? {
+        if (networks.isEmpty()) return null
+        val requested = currentDefaultId?.trim().orEmpty()
+        if (requested.isNotEmpty() && networks.any { it.id == requested && it.enabled }) {
+            return requested
+        }
+        return networks.firstOrNull { it.enabled }?.id ?: networks.first().id
+    }
+
+    fun migrateLegacyIfNeeded(
+        existingNetworksJson: String?,
+        existingDefaultId: String?,
+        existingRoutesJson: String?,
+        legacyQr: String?,
+        legacySummaryJson: String?,
+        legacyPerAppExits: Map<String, Set<String>>,
+        nowMs: Long = System.currentTimeMillis()
+    ): MigrationOutcome {
+        var migratedNetworks = false
+        val networks: List<StoredNetworkProfile>
+        if (existingNetworksJson == null) {
+            val cleanLegacyQr = legacyQr?.trim().orEmpty()
+            if (cleanLegacyQr.isNotEmpty()) {
+                val summary = legacySummaryJson?.let {
+                    runCatching { ProfileSummary.fromJson(it) }.getOrNull()
+                }
+                val certName = summary?.name?.trim().orEmpty()
+                val migrated = StoredNetworkProfile(
+                    id = "net-1",
+                    name = certName.ifBlank { "Default" },
+                    qr = cleanLegacyQr,
+                    enabled = true,
+                    vpnIp = summary?.vpnIp?.trim().orEmpty(),
+                    certName = certName,
+                    expiresAtEpochSec = summary?.notAfter ?: 0L,
+                    addedAtEpochMs = nowMs
+                )
+                networks = listOf(migrated)
+                migratedNetworks = true
+            } else {
+                networks = emptyList()
+            }
+        } else {
+            networks = StoredNetworkProfile.listFromJson(existingNetworksJson)
+        }
+
+        val defaultNetworkId = if (migratedNetworks) {
+            "net-1"
+        } else {
+            normalizeDefaultNetworkId(networks, existingDefaultId)
+        }
+
+        var migratedRoutes = false
+        val appRoutes: Map<String, AppNetworkRoute>
+        if (existingRoutesJson == null) {
+            val converted = linkedMapOf<String, AppNetworkRoute>()
+            for ((pkg, exits) in legacyPerAppExits.entries.sortedBy { it.key }) {
+                val cleanPkg = pkg.trim()
+                if (cleanPkg.isEmpty()) continue
+                val cleanExits = exits
+                    .asSequence()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .sorted()
+                    .toList()
+                if (cleanExits.isNotEmpty()) {
+                    converted[cleanPkg] = AppNetworkRoute(networkId = "", exits = cleanExits)
+                }
+            }
+            appRoutes = converted.toMap()
+            migratedRoutes = appRoutes.isNotEmpty()
+        } else {
+            appRoutes = AppNetworkRoute.mapFromJson(existingRoutesJson)
+        }
+
+        return MigrationOutcome(
+            state = MultiNetworkState(
+                networks = networks,
+                defaultNetworkId = defaultNetworkId,
+                appRoutes = appRoutes
+            ),
+            migratedNetworks = migratedNetworks,
+            migratedRoutes = migratedRoutes
+        )
+    }
+
+    fun addOrUpdateNetwork(
+        networks: List<StoredNetworkProfile>,
+        defaultNetworkId: String?,
+        profile: StoredNetworkProfile,
+        nowMs: Long = System.currentTimeMillis()
+    ): Pair<List<StoredNetworkProfile>, String?> {
+        val cleanQr = profile.qr.trim()
+        require(cleanQr.isNotEmpty()) { "Network QR payload cannot be empty" }
+
+        val existingIds = networks.map { it.id }
+        val sanitizedId = NetworkIdGenerator.sanitize(profile.id)
+        val resolvedId = sanitizedId.ifEmpty { NetworkIdGenerator.nextId(existingIds) }
+        val existingIdx = networks.indexOfFirst { it.id == resolvedId }
+        val existing = if (existingIdx >= 0) networks[existingIdx] else null
+
+        val normalized = profile.copy(
+            id = resolvedId,
+            name = profile.name.trim().ifEmpty {
+                profile.certName.trim().ifEmpty { resolvedId }
+            },
+            qr = cleanQr,
+            vpnIp = profile.vpnIp.trim(),
+            certName = profile.certName.trim(),
+            addedAtEpochMs = when {
+                profile.addedAtEpochMs > 0L -> profile.addedAtEpochMs
+                existing != null && existing.addedAtEpochMs > 0L -> existing.addedAtEpochMs
+                else -> nowMs
+            }
+        )
+
+        val updated = networks.toMutableList()
+        if (existingIdx >= 0) {
+            updated[existingIdx] = normalized
+        } else {
+            updated.add(normalized)
+        }
+
+        val nextDefault = normalizeDefaultNetworkId(updated, defaultNetworkId)
+        return updated.toList() to nextDefault
+    }
+
+    fun remapRouteOnNetworkRemoved(
+        route: AppNetworkRoute,
+        removedNetworkId: String,
+        wasDefaultRemoved: Boolean = false
+    ): AppNetworkRoute {
+        val cleanRemovedId = removedNetworkId.trim()
+        val norm = route.normalized()
+        return if (norm.networkId == cleanRemovedId || (wasDefaultRemoved && norm.networkId.isEmpty())) {
+            AppNetworkRoute(networkId = "", exits = emptyList())
+        } else {
+            norm
+        }
+    }
+
+    fun removeNetwork(
+        networks: List<StoredNetworkProfile>,
+        defaultNetworkId: String?,
+        appRoutes: Map<String, AppNetworkRoute>,
+        removeNetworkId: String
+    ): MultiNetworkState {
+        val cleanRemoveId = removeNetworkId.trim()
+        val remaining = networks.filterNot { it.id == cleanRemoveId }
+        val wasDefaultRemoved = defaultNetworkId?.trim() == cleanRemoveId
+
+        val nextDefault = normalizeDefaultNetworkId(
+            remaining,
+            if (wasDefaultRemoved) null else defaultNetworkId
+        )
+
+        val updatedRoutes = linkedMapOf<String, AppNetworkRoute>()
+        for ((pkg, route) in appRoutes) {
+            val cleanPkg = pkg.trim()
+            if (cleanPkg.isEmpty()) continue
+            val remapped = remapRouteOnNetworkRemoved(
+                route = route,
+                removedNetworkId = cleanRemoveId,
+                wasDefaultRemoved = wasDefaultRemoved
+            )
+            if (!remapped.isDefault) {
+                updatedRoutes[cleanPkg] = remapped
+            }
+        }
+
+        return MultiNetworkState(
+            networks = remaining,
+            defaultNetworkId = nextDefault,
+            appRoutes = updatedRoutes.toMap()
+        )
+    }
+
+    fun resolveAppRoutes(
+        appRoutes: Map<String, AppNetworkRoute>,
+        defaultNetworkId: String,
+        activeNetworkIds: Set<String> = emptySet(),
+        resolveUid: (String) -> Int?
+    ): List<ResolvedAppRoute> {
+        val cleanDefault = defaultNetworkId.trim()
+        val byUid = linkedMapOf<Int, Pair<String, LinkedHashSet<String>>>()
+        for ((pkg, route) in appRoutes.entries.sortedBy { it.key }) {
+            val uid = resolveUid(pkg) ?: continue
+            if (uid < 0) continue
+            val norm = route.normalized()
+            val targetNetId = norm.networkId.ifEmpty { cleanDefault }
+            if (targetNetId.isEmpty()) continue
+            if (activeNetworkIds.isNotEmpty() && targetNetId !in activeNetworkIds) continue
+
+            val existing = byUid[uid]
+            if (existing == null) {
+                val exits = linkedSetOf<String>().apply { addAll(norm.exits) }
+                byUid[uid] = targetNetId to exits
+            } else if (existing.first == targetNetId) {
+                existing.second.addAll(norm.exits)
+            }
+        }
+        return byUid.entries
+            .sortedBy { it.key }
+            .map { (uid, pair) ->
+                ResolvedAppRoute(
+                    uid = uid,
+                    networkId = pair.first,
+                    exits = pair.second.sorted()
+                )
+            }
+    }
+}
+
 class ProfileStore private constructor(context: Context) {
 
     private val appContext = context.applicationContext
@@ -72,6 +306,9 @@ class ProfileStore private constructor(context: Context) {
         val (opened, error) = openEncryptedPrefsWithRecovery(appContext)
         prefs = opened
         storageError = error
+        if (prefs != null) {
+            ensureMigratedLocked()
+        }
     }
 
     private fun requirePrefs(): SharedPreferences {
@@ -81,15 +318,326 @@ class ProfileStore private constructor(context: Context) {
     }
 
     @Synchronized
-    fun saveProfile(qr: String, summaryJson: String) {
-        requirePrefs().edit()
-            .putString(KEY_QR, qr.trim())
-            .putString(KEY_PROFILE_SUMMARY_JSON, summaryJson)
-            .apply()
+    private fun ensureMigratedLocked() {
+        val storePrefs = prefs ?: return
+        val existingNetworksJson = storePrefs.getString(KEY_NETWORKS_JSON, null)
+        val existingRoutesJson = storePrefs.getString(KEY_APP_NETWORK_ROUTES, null)
+        if (existingNetworksJson != null && existingRoutesJson != null) {
+            return
+        }
+
+        val outcome = MultiNetworkStorage.migrateLegacyIfNeeded(
+            existingNetworksJson = existingNetworksJson,
+            existingDefaultId = storePrefs.getString(KEY_DEFAULT_NETWORK_ID, null),
+            existingRoutesJson = existingRoutesJson,
+            legacyQr = storePrefs.getString(KEY_QR, null),
+            legacySummaryJson = storePrefs.getString(KEY_PROFILE_SUMMARY_JSON, null),
+            legacyPerAppExits = readLegacyPerAppExitsRaw(storePrefs)
+        )
+
+        val editor = storePrefs.edit()
+        var changed = false
+        if (existingNetworksJson == null && outcome.migratedNetworks) {
+            editor.putString(
+                KEY_NETWORKS_JSON,
+                StoredNetworkProfile.listToJson(outcome.state.networks)
+            )
+            val defId = outcome.state.defaultNetworkId
+            if (defId != null) {
+                editor.putString(KEY_DEFAULT_NETWORK_ID, defId)
+            }
+            changed = true
+        }
+        if (existingRoutesJson == null && outcome.migratedRoutes) {
+            editor.putString(
+                KEY_APP_NETWORK_ROUTES,
+                AppNetworkRoute.mapToJson(outcome.state.appRoutes)
+            )
+            changed = true
+        }
+        if (changed) {
+            editor.apply()
+        }
     }
 
+    private fun readLegacyPerAppExitsRaw(storePrefs: SharedPreferences): Map<String, Set<String>> {
+        val raw = storePrefs.getString(KEY_PER_APP_EXITS, null) ?: return emptyMap()
+        return runCatching {
+            val obj = JSONObject(raw)
+            val result = linkedMapOf<String, Set<String>>()
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val pkg = keys.next()
+                val arr = obj.optJSONArray(pkg) ?: continue
+                val set = linkedSetOf<String>()
+                for (i in 0 until arr.length()) {
+                    val ip = arr.optString(i, "").trim()
+                    if (ip.isNotEmpty()) set.add(ip)
+                }
+                if (set.isNotEmpty()) {
+                    result[pkg] = set
+                }
+            }
+            result.toMap()
+        }.getOrDefault(emptyMap())
+    }
+
+    @Synchronized
+    fun loadNetworks(): List<StoredNetworkProfile> {
+        val storePrefs = prefs ?: return emptyList()
+        ensureMigratedLocked()
+        val raw = storePrefs.getString(KEY_NETWORKS_JSON, null) ?: return emptyList()
+        return runCatching { StoredNetworkProfile.listFromJson(raw) }.getOrDefault(emptyList())
+    }
+
+    @Synchronized
+    fun saveNetworks(networks: List<StoredNetworkProfile>) {
+        val storePrefs = requirePrefs()
+        val seenIds = hashSetOf<String>()
+        val normalized = buildList {
+            for (item in networks) {
+                val cleanQr = item.qr.trim()
+                if (cleanQr.isEmpty()) continue
+                val sanitizedId = NetworkIdGenerator.sanitize(item.id)
+                val resolvedId = sanitizedId.ifEmpty { NetworkIdGenerator.nextId(seenIds) }
+                if (!seenIds.add(resolvedId)) continue
+                add(
+                    item.copy(
+                        id = resolvedId,
+                        name = item.name.trim().ifEmpty {
+                            item.certName.trim().ifEmpty { resolvedId }
+                        },
+                        qr = cleanQr,
+                        vpnIp = item.vpnIp.trim(),
+                        certName = item.certName.trim()
+                    )
+                )
+            }
+        }
+
+        val currentDefault = storePrefs.getString(KEY_DEFAULT_NETWORK_ID, null)
+        val nextDefault = MultiNetworkStorage.normalizeDefaultNetworkId(normalized, currentDefault)
+
+        val editor = storePrefs.edit()
+            .putString(KEY_NETWORKS_JSON, StoredNetworkProfile.listToJson(normalized))
+        if (nextDefault != null) {
+            editor.putString(KEY_DEFAULT_NETWORK_ID, nextDefault)
+        } else {
+            editor.remove(KEY_DEFAULT_NETWORK_ID)
+        }
+        syncLegacyQrToEditor(editor, normalized, nextDefault)
+        editor.apply()
+    }
+
+    @Synchronized
+    fun addOrUpdateNetwork(profile: StoredNetworkProfile): StoredNetworkProfile {
+        requirePrefs()
+        val current = loadNetworks()
+        val currentDefault = getDefaultNetworkId()
+        val (updated, nextDefault) = MultiNetworkStorage.addOrUpdateNetwork(
+            networks = current,
+            defaultNetworkId = currentDefault,
+            profile = profile
+        )
+        val saved = updated.first {
+            val sanitized = NetworkIdGenerator.sanitize(profile.id)
+            if (sanitized.isNotEmpty()) it.id == sanitized else it.qr == profile.qr.trim()
+        }
+
+        val editor = requirePrefs().edit()
+            .putString(KEY_NETWORKS_JSON, StoredNetworkProfile.listToJson(updated))
+        if (nextDefault != null) {
+            editor.putString(KEY_DEFAULT_NETWORK_ID, nextDefault)
+        } else {
+            editor.remove(KEY_DEFAULT_NETWORK_ID)
+        }
+        syncLegacyQrToEditor(editor, updated, nextDefault)
+        editor.apply()
+        return saved
+    }
+
+    @Synchronized
+    fun renameNetwork(networkId: String, newName: String) {
+        requirePrefs()
+        val cleanId = networkId.trim()
+        val cleanName = newName.trim()
+        if (cleanId.isEmpty() || cleanName.isEmpty()) return
+        val current = loadNetworks()
+        var changed = false
+        val updated = current.map { net ->
+            if (net.id == cleanId) {
+                changed = true
+                net.copy(name = cleanName)
+            } else {
+                net
+            }
+        }
+        if (changed) {
+            saveNetworks(updated)
+        }
+    }
+
+    @Synchronized
+    fun setNetworkEnabled(networkId: String, enabled: Boolean) {
+        requirePrefs()
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return
+        val current = loadNetworks()
+        var changed = false
+        val updated = current.map { net ->
+            if (net.id == cleanId && net.enabled != enabled) {
+                changed = true
+                net.copy(enabled = enabled)
+            } else {
+                net
+            }
+        }
+        if (changed) {
+            saveNetworks(updated)
+        }
+    }
+
+    @Synchronized
+    fun removeNetwork(networkId: String) {
+        val storePrefs = requirePrefs()
+        val currentNetworks = loadNetworks()
+        val currentDefault = storePrefs.getString(KEY_DEFAULT_NETWORK_ID, null)
+        val currentRoutes = loadAppNetworkRoutes()
+
+        val nextState = MultiNetworkStorage.removeNetwork(
+            networks = currentNetworks,
+            defaultNetworkId = currentDefault,
+            appRoutes = currentRoutes,
+            removeNetworkId = networkId
+        )
+
+        val editor = storePrefs.edit()
+            .putString(KEY_NETWORKS_JSON, StoredNetworkProfile.listToJson(nextState.networks))
+            .putString(KEY_APP_NETWORK_ROUTES, AppNetworkRoute.mapToJson(nextState.appRoutes))
+
+        if (nextState.defaultNetworkId != null) {
+            editor.putString(KEY_DEFAULT_NETWORK_ID, nextState.defaultNetworkId)
+        } else {
+            editor.remove(KEY_DEFAULT_NETWORK_ID)
+        }
+
+        syncLegacyPerAppExitsToEditor(editor, nextState.appRoutes)
+        syncLegacyQrToEditor(editor, nextState.networks, nextState.defaultNetworkId)
+        if (nextState.networks.isEmpty()) {
+            editor.remove(KEY_PROFILE_SUMMARY_JSON)
+        }
+        editor.apply()
+    }
+
+    @Synchronized
+    fun getDefaultNetworkId(): String? {
+        val storePrefs = prefs ?: return null
+        ensureMigratedLocked()
+        val networks = loadNetworks()
+        val storedDefault = storePrefs.getString(KEY_DEFAULT_NETWORK_ID, null)
+        return MultiNetworkStorage.normalizeDefaultNetworkId(networks, storedDefault)
+    }
+
+    @Synchronized
+    fun setDefaultNetworkId(networkId: String): Boolean {
+        val storePrefs = requirePrefs()
+        val cleanId = networkId.trim()
+        val networks = loadNetworks()
+        if (cleanId.isEmpty() || networks.none { it.id == cleanId && it.enabled }) {
+            return false
+        }
+        val editor = storePrefs.edit()
+            .putString(KEY_DEFAULT_NETWORK_ID, cleanId)
+        syncLegacyQrToEditor(editor, networks, cleanId)
+        editor.apply()
+        return true
+    }
+
+    @Synchronized
+    fun loadAppNetworkRoutes(): Map<String, AppNetworkRoute> {
+        val storePrefs = prefs ?: return emptyMap()
+        ensureMigratedLocked()
+        val raw = storePrefs.getString(KEY_APP_NETWORK_ROUTES, null)
+        if (raw != null) {
+            return runCatching { AppNetworkRoute.mapFromJson(raw) }.getOrDefault(emptyMap())
+        }
+        val legacyExits = readLegacyPerAppExitsRaw(storePrefs)
+        return legacyExits.mapValues { (_, exits) ->
+            AppNetworkRoute(networkId = "", exits = exits.sorted())
+        }
+    }
+
+    @Synchronized
+    fun saveAppNetworkRoutes(routes: Map<String, AppNetworkRoute>) {
+        val storePrefs = requirePrefs()
+        val normalized = linkedMapOf<String, AppNetworkRoute>()
+        for ((pkg, route) in routes) {
+            val cleanPkg = pkg.trim()
+            if (cleanPkg.isEmpty()) continue
+            val norm = route.normalized()
+            if (!norm.isDefault) {
+                normalized[cleanPkg] = norm
+            }
+        }
+        val editor = storePrefs.edit()
+            .putString(KEY_APP_NETWORK_ROUTES, AppNetworkRoute.mapToJson(normalized))
+        syncLegacyPerAppExitsToEditor(editor, normalized)
+        editor.apply()
+    }
+
+    @Synchronized
+    fun saveProfile(qr: String, summaryJson: String) {
+        val storePrefs = requirePrefs()
+        ensureMigratedLocked()
+        val cleanQr = qr.trim()
+        val summary = runCatching { ProfileSummary.fromJson(summaryJson) }.getOrNull()
+        val currentNetworks = loadNetworks()
+        val targetId = getDefaultNetworkId()
+            ?: currentNetworks.firstOrNull()?.id
+            ?: "net-1"
+        val existing = currentNetworks.firstOrNull { it.id == targetId }
+        val certName = summary?.name?.trim().orEmpty()
+        val profile = StoredNetworkProfile(
+            id = targetId,
+            name = existing?.name?.takeIf { it.isNotBlank() }
+                ?: certName.ifBlank { "Default" },
+            qr = cleanQr,
+            enabled = existing?.enabled ?: true,
+            vpnIp = summary?.vpnIp?.trim().orEmpty(),
+            certName = certName,
+            expiresAtEpochSec = summary?.notAfter ?: 0L,
+            addedAtEpochMs = existing?.addedAtEpochMs?.takeIf { it > 0L }
+                ?: System.currentTimeMillis()
+        )
+        val (updated, nextDefault) = MultiNetworkStorage.addOrUpdateNetwork(
+            networks = currentNetworks,
+            defaultNetworkId = targetId,
+            profile = profile
+        )
+
+        val editor = storePrefs.edit()
+            .putString(KEY_QR, cleanQr)
+            .putString(KEY_PROFILE_SUMMARY_JSON, summaryJson)
+            .putString(KEY_NETWORKS_JSON, StoredNetworkProfile.listToJson(updated))
+        if (nextDefault != null) {
+            editor.putString(KEY_DEFAULT_NETWORK_ID, nextDefault)
+        }
+        editor.apply()
+    }
+
+    @Synchronized
     fun getQr(): String? {
-        return prefs?.getString(KEY_QR, null)?.takeIf { it.isNotBlank() }
+        val storePrefs = prefs ?: return null
+        ensureMigratedLocked()
+        val networks = loadNetworks()
+        val defaultId = getDefaultNetworkId()
+        val activeNetwork = networks.firstOrNull { it.id == defaultId }
+            ?: networks.firstOrNull { it.enabled }
+            ?: networks.firstOrNull()
+        if (activeNetwork != null && activeNetwork.qr.isNotBlank()) {
+            return activeNetwork.qr
+        }
+        return storePrefs.getString(KEY_QR, null)?.takeIf { it.isNotBlank() }
     }
 
     fun getProfileSummary(): ProfileSummary? {
@@ -97,7 +645,7 @@ class ProfileStore private constructor(context: Context) {
         return runCatching { ProfileSummary.fromJson(raw) }.getOrNull()
     }
 
-    fun hasProfile(): Boolean = getQr() != null
+    fun hasProfile(): Boolean = loadNetworks().isNotEmpty() || getQr() != null
 
     fun getSplitMode(): SplitMode {
         val raw = prefs?.getString(KEY_SPLIT_MODE, SplitMode.ALL.name) ?: SplitMode.ALL.name
@@ -129,45 +677,42 @@ class ProfileStore private constructor(context: Context) {
         return updated
     }
 
+    @Synchronized
     fun getPerAppExits(): Map<String, Set<String>> {
-        val raw = prefs?.getString(KEY_PER_APP_EXITS, null) ?: return emptyMap()
-        return runCatching {
-            val obj = JSONObject(raw)
-            val result = linkedMapOf<String, Set<String>>()
-            val keys = obj.keys()
-            while (keys.hasNext()) {
-                val pkg = keys.next()
-                val arr = obj.optJSONArray(pkg) ?: continue
-                val set = linkedSetOf<String>()
-                for (i in 0 until arr.length()) {
-                    val ip = arr.optString(i, "").trim()
-                    if (ip.isNotEmpty()) set.add(ip)
-                }
-                if (set.isNotEmpty()) {
-                    result[pkg] = set
-                }
-            }
-            result.toMap()
-        }.getOrDefault(emptyMap())
+        val storePrefs = prefs ?: return emptyMap()
+        ensureMigratedLocked()
+        val legacy = readLegacyPerAppExitsRaw(storePrefs)
+        if (legacy.isNotEmpty()) return legacy
+        val routes = loadAppNetworkRoutes()
+        return routes
+            .filterValues { it.exits.isNotEmpty() }
+            .mapValues { it.value.exits.toSet() }
     }
 
     @Synchronized
     fun setAppExits(packageName: String, exits: Set<String>) {
         val storePrefs = requirePrefs()
-        val current = getPerAppExits().toMutableMap()
+        ensureMigratedLocked()
+        val cleanPkg = packageName.trim()
+        if (cleanPkg.isEmpty()) return
+
         val cleaned = exits.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        if (cleaned.isEmpty()) {
-            current.remove(packageName)
+        val currentRoutes = loadAppNetworkRoutes().toMutableMap()
+        val existingNetId = currentRoutes[cleanPkg]?.networkId.orEmpty()
+        val updatedRoute = AppNetworkRoute(
+            networkId = existingNetId,
+            exits = cleaned.sorted()
+        ).normalized()
+        if (updatedRoute.isDefault) {
+            currentRoutes.remove(cleanPkg)
         } else {
-            current[packageName] = cleaned
+            currentRoutes[cleanPkg] = updatedRoute
         }
-        val obj = JSONObject()
-        for ((pkg, set) in current) {
-            val arr = JSONArray()
-            set.sorted().forEach { arr.put(it) }
-            obj.put(pkg, arr)
-        }
-        storePrefs.edit().putString(KEY_PER_APP_EXITS, obj.toString()).apply()
+
+        val editor = storePrefs.edit()
+            .putString(KEY_APP_NETWORK_ROUTES, AppNetworkRoute.mapToJson(currentRoutes))
+        syncLegacyPerAppExitsToEditor(editor, currentRoutes)
+        editor.apply()
     }
 
     fun getShowSystemApps(): Boolean {
@@ -196,6 +741,57 @@ class ProfileStore private constructor(context: Context) {
         )
     }
 
+    fun buildResolvedAppRoutes(
+        packageManager: PackageManager,
+        activeNetworkIds: Set<String> = emptySet(),
+        effectiveDefaultNetworkId: String? = null
+    ): List<ResolvedAppRoute> {
+        val routes = loadAppNetworkRoutes()
+        val defaultId = effectiveDefaultNetworkId?.trim()?.takeIf { it.isNotEmpty() }
+            ?: getDefaultNetworkId().orEmpty()
+        return MultiNetworkStorage.resolveAppRoutes(
+            appRoutes = routes,
+            defaultNetworkId = defaultId,
+            activeNetworkIds = activeNetworkIds,
+            resolveUid = { pkg ->
+                runCatching {
+                    @Suppress("DEPRECATION")
+                    packageManager.getApplicationInfo(pkg, 0).uid
+                }.getOrNull()
+            }
+        )
+    }
+
+    private fun syncLegacyQrToEditor(
+        editor: SharedPreferences.Editor,
+        networks: List<StoredNetworkProfile>,
+        defaultNetworkId: String?
+    ) {
+        val primary = networks.firstOrNull { it.id == defaultNetworkId }
+            ?: networks.firstOrNull { it.enabled }
+            ?: networks.firstOrNull()
+        if (primary != null && primary.qr.isNotBlank()) {
+            editor.putString(KEY_QR, primary.qr)
+        } else {
+            editor.remove(KEY_QR)
+        }
+    }
+
+    private fun syncLegacyPerAppExitsToEditor(
+        editor: SharedPreferences.Editor,
+        routes: Map<String, AppNetworkRoute>
+    ) {
+        val obj = JSONObject()
+        for ((pkg, route) in routes.entries.sortedBy { it.key }) {
+            val exits = route.exits
+            if (exits.isEmpty()) continue
+            val arr = JSONArray()
+            exits.sorted().forEach { arr.put(it) }
+            obj.put(pkg, arr)
+        }
+        editor.putString(KEY_PER_APP_EXITS, obj.toString())
+    }
+
     companion object {
         private const val PREFS_FILE = "dabula_secure_prefs"
         private const val ANDROID_KEYSTORE = "AndroidKeyStore"
@@ -207,6 +803,9 @@ class ProfileStore private constructor(context: Context) {
         private const val KEY_SELECTED_PACKAGES = "selected_packages"
         private const val KEY_PER_APP_EXITS = "per_app_exits"
         private const val KEY_SHOW_SYSTEM_APPS = "show_system_apps"
+        private const val KEY_NETWORKS_JSON = "networks_json"
+        private const val KEY_DEFAULT_NETWORK_ID = "default_network_id"
+        private const val KEY_APP_NETWORK_ROUTES = "app_network_routes_json"
 
         @Volatile
         private var instance: ProfileStore? = null

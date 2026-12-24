@@ -15,11 +15,16 @@ import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
+import com.google.android.material.chip.Chip
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.launch
 import org.dabula.vpn.R
 import org.dabula.vpn.data.ProfileStore
 import org.dabula.vpn.databinding.FragmentLoopbackWebBinding
+import org.dabula.vpn.model.MultiNodeStatus
+import org.dabula.vpn.model.NetworkRuntimeStatus
+import org.dabula.vpn.model.NodeStatusSnapshot
 import org.dabula.vpn.model.VpnRuntimeState
 import org.dabula.vpn.vpn.LoopbackUrlValidator
 import org.dabula.vpn.vpn.VpnStateBus
@@ -36,7 +41,15 @@ abstract class LoopbackWebFragment : Fragment() {
     private var mainFrameRetryCount: Int = 0
     private var pendingRetryRunnable: Runnable? = null
 
+    private var renderedSwitcherItems: List<Pair<String, String>>? = null
+    private var ignoreChipChange: Boolean = false
+
     protected abstract fun selectUrl(state: VpnRuntimeState): String
+
+    protected abstract fun selectNetworkUrl(
+        network: NetworkRuntimeStatus?,
+        state: VpnRuntimeState
+    ): String
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -72,7 +85,7 @@ abstract class LoopbackWebFragment : Fragment() {
                 request: WebResourceRequest?
             ): Boolean {
                 val target = request?.url?.toString()
-                if (LoopbackUrlValidator.isAllowedUrl(target)) {
+                if (LoopbackUrlValidator.isAllowedUrl(target, VpnStateBus.allowedLoopbackPorts())) {
                     return false
                 }
                 Snackbar.make(binding.root, R.string.blocked_external_url, Snackbar.LENGTH_SHORT).show()
@@ -84,7 +97,11 @@ abstract class LoopbackWebFragment : Fragment() {
                 request: WebResourceRequest?
             ): WebResourceResponse? {
                 val target = request?.url?.toString()
-                if (LoopbackUrlValidator.isAllowedSubresourceUrl(target)) {
+                if (LoopbackUrlValidator.isAllowedSubresourceUrl(
+                        target,
+                        VpnStateBus.allowedLoopbackPorts()
+                    )
+                ) {
                     return super.shouldInterceptRequest(view, request)
                 }
                 return WebResourceResponse(
@@ -105,7 +122,10 @@ abstract class LoopbackWebFragment : Fragment() {
                 super.onReceivedError(view, request, error)
                 if (request?.isForMainFrame != true || _binding == null) return
                 val target = request.url?.toString()
-                if (!VpnStateBus.state.value.running || !LoopbackUrlValidator.isAllowedUrl(target)) {
+                val allowedPorts = VpnStateBus.allowedLoopbackPorts()
+                if (!VpnStateBus.state.value.running ||
+                    !LoopbackUrlValidator.isAllowedUrl(target, allowedPorts)
+                ) {
                     return
                 }
                 if (mainFrameRetryCount < 1) {
@@ -113,7 +133,12 @@ abstract class LoopbackWebFragment : Fragment() {
                     cancelPendingRetry()
                     val retryTask = Runnable {
                         val b = _binding ?: return@Runnable
-                        if (VpnStateBus.state.value.running && LoopbackUrlValidator.isAllowedUrl(target)) {
+                        if (VpnStateBus.state.value.running &&
+                            LoopbackUrlValidator.isAllowedUrl(
+                                target,
+                                VpnStateBus.allowedLoopbackPorts()
+                            )
+                        ) {
                             b.webView.loadUrl(target!!)
                         }
                     }
@@ -123,7 +148,12 @@ abstract class LoopbackWebFragment : Fragment() {
                     Snackbar.make(binding.root, R.string.webview_load_failed, Snackbar.LENGTH_LONG)
                         .setAction(R.string.retry) {
                             val b = _binding ?: return@setAction
-                            if (VpnStateBus.state.value.running && LoopbackUrlValidator.isAllowedUrl(target)) {
+                            if (VpnStateBus.state.value.running &&
+                                LoopbackUrlValidator.isAllowedUrl(
+                                    target,
+                                    VpnStateBus.allowedLoopbackPorts()
+                                )
+                            ) {
                                 b.webView.loadUrl(target!!)
                             }
                         }
@@ -143,8 +173,14 @@ abstract class LoopbackWebFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                VpnStateBus.state.collect { state ->
-                    renderState(state)
+                combine(
+                    VpnStateBus.state,
+                    VpnStateBus.multiNodeStatus,
+                    VpnStateBus.selectedNetworkId
+                ) { state, multiNodeStatus, selectedId ->
+                    Triple(state, multiNodeStatus, selectedId)
+                }.collect { (state, multiNodeStatus, selectedId) ->
+                    renderState(state, multiNodeStatus, selectedId)
                 }
             }
         }
@@ -155,6 +191,7 @@ abstract class LoopbackWebFragment : Fragment() {
         binding.webView.stopLoading()
         (binding.webView.parent as? ViewGroup)?.removeView(binding.webView)
         binding.webView.destroy()
+        renderedSwitcherItems = null
         _binding = null
         lastLoadedUrl = null
         wasRunning = false
@@ -169,9 +206,91 @@ abstract class LoopbackWebFragment : Fragment() {
         pendingRetryRunnable = null
     }
 
-    private fun renderState(state: VpnRuntimeState) {
-        val targetUrl = selectUrl(state)
-        if (state.running && LoopbackUrlValidator.isAllowedUrl(targetUrl)) {
+    private fun renderNetworkSwitcher(
+        multiNodeStatus: MultiNodeStatus?,
+        selectedId: String?
+    ): String? {
+        val runtimeNetworks = multiNodeStatus?.networks.orEmpty()
+        val items: List<Pair<String, String>> = if (runtimeNetworks.isNotEmpty()) {
+            runtimeNetworks.map { net -> net.id to net.name.ifBlank { net.id } }
+        } else {
+            store.loadNetworks()
+                .filter { it.enabled }
+                .map { net -> net.id to net.name.ifBlank { net.certName.ifBlank { net.id } } }
+        }
+
+        if (items.size <= 1) {
+            binding.networkSwitcherBar.visibility = View.GONE
+            renderedSwitcherItems = null
+            return items.firstOrNull()?.first
+        }
+
+        binding.networkSwitcherBar.visibility = View.VISIBLE
+        val effectiveSelectedId = selectedId?.takeIf { id -> items.any { it.first == id } }
+            ?: multiNodeStatus?.defaultOrPrimaryNetwork()?.id?.takeIf { id -> items.any { it.first == id } }
+            ?: store.getDefaultNetworkId()?.takeIf { id -> items.any { it.first == id } }
+            ?: items.first().first
+
+        if (renderedSwitcherItems != items) {
+            renderedSwitcherItems = items
+            ignoreChipChange = true
+            binding.networkSwitcherChips.setOnCheckedStateChangeListener(null)
+            binding.networkSwitcherChips.removeAllViews()
+
+            for ((id, name) in items) {
+                val chip = Chip(
+                    requireContext(),
+                    null,
+                    com.google.android.material.R.attr.chipStyle
+                ).apply {
+                    this.id = View.generateViewId()
+                    text = name
+                    tag = id
+                    isCheckable = true
+                    isClickable = true
+                }
+                binding.networkSwitcherChips.addView(chip)
+                if (id == effectiveSelectedId) {
+                    binding.networkSwitcherChips.check(chip.id)
+                }
+            }
+            ignoreChipChange = false
+
+            binding.networkSwitcherChips.setOnCheckedStateChangeListener { group, checkedIds ->
+                if (ignoreChipChange) return@setOnCheckedStateChangeListener
+                val checkedViewId = checkedIds.firstOrNull() ?: return@setOnCheckedStateChangeListener
+                val chip = group.findViewById<Chip>(checkedViewId) ?: return@setOnCheckedStateChangeListener
+                val chosenId = chip.tag as? String ?: return@setOnCheckedStateChangeListener
+                VpnStateBus.selectNetwork(chosenId)
+            }
+        } else {
+            val group = binding.networkSwitcherChips
+            for (i in 0 until group.childCount) {
+                val chip = group.getChildAt(i) as? Chip ?: continue
+                if (chip.tag == effectiveSelectedId && !chip.isChecked) {
+                    ignoreChipChange = true
+                    group.check(chip.id)
+                    ignoreChipChange = false
+                    break
+                }
+            }
+        }
+
+        return effectiveSelectedId
+    }
+
+    private fun renderState(
+        state: VpnRuntimeState,
+        multiNodeStatus: MultiNodeStatus?,
+        selectedId: String?
+    ) {
+        val activeNetworkId = renderNetworkSwitcher(multiNodeStatus, selectedId)
+        val activeNetwork = multiNodeStatus?.findNetwork(activeNetworkId)
+            ?: multiNodeStatus?.defaultOrPrimaryNetwork()
+        val targetUrl = selectNetworkUrl(activeNetwork, state)
+        val allowedPorts = VpnStateBus.allowedLoopbackPorts()
+
+        if (state.running && LoopbackUrlValidator.isAllowedUrl(targetUrl, allowedPorts)) {
             binding.placeholderContainer.visibility = View.GONE
             binding.webView.visibility = View.VISIBLE
             if (!wasRunning || lastLoadedUrl != targetUrl) {
@@ -214,8 +333,24 @@ abstract class LoopbackWebFragment : Fragment() {
 
 class VpnWebFragment : LoopbackWebFragment() {
     override fun selectUrl(state: VpnRuntimeState): String = state.panelUrl
+
+    override fun selectNetworkUrl(
+        network: NetworkRuntimeStatus?,
+        state: VpnRuntimeState
+    ): String {
+        return network?.panelUrl()
+            ?: state.panelUrl.ifBlank { NodeStatusSnapshot.DEFAULT_PANEL_URL }
+    }
 }
 
 class MapWebFragment : LoopbackWebFragment() {
     override fun selectUrl(state: VpnRuntimeState): String = state.mapUrl
+
+    override fun selectNetworkUrl(
+        network: NetworkRuntimeStatus?,
+        state: VpnRuntimeState
+    ): String {
+        return network?.mapUrl()
+            ?: state.mapUrl.ifBlank { NodeStatusSnapshot.DEFAULT_MAP_URL }
+    }
 }

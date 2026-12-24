@@ -6,6 +6,7 @@
     <string name="tab_vpn">VPN</string>
     <string name="tab_map">Map</string>
     <string name="tab_apps">Apps</string>
+    <string name="tab_stats">Stats</string>
 
     <!-- Top bar & VPN controls -->
     <string name="connect">Connect</string>
@@ -78,4 +79,70 @@
     <!-- Quick Settings Tile -->
     <string name="tile_subtitle_off">Off</string>
     <string name="tile_subtitle_on">On (%1$s)</string>
+
+    <!-- Multi-network manager -->
+    <string name="networks_button_empty">Networks (0)</string>
+    <string name="networks_button_single">%1$s</string>
+    <string name="networks_button_multi">%1$s · %2$d</string>
+    <string name="networks_dialog_title">Networks</string>
+    <string name="networks_empty">No networks added yet.</string>
+    <string name="networks_add_scan_qr">+ Add network (Scan QR)</string>
+    <string name="network_default_badge">Default</string>
+    <string name="network_set_default">Set Default</string>
+    <string name="network_rename">Rename</string>
+    <string name="network_delete">Delete</string>
+    <string name="network_rename_title">Rename network</string>
+    <string name="network_add_name_title">Network name</string>
+    <string name="network_name_hint">Display name</string>
+    <string name="network_delete_title">Delete network?</string>
+    <string name="network_delete_message">Remove "%1$s" and reset app routes targeting it?</string>
+    <string name="network_vpn_ip_format">VPN IP: %1$s</string>
+    <string name="network_vpn_ip_unknown">VPN IP: —</string>
+    <string name="networks_updated_restarting">Networks updated, restarting VPN…</string>
+    <string name="networks_updated_stopped">All networks disabled; VPN stopped.</string>
+    <string name="networks_max_enabled_limit">You can enable at most %1$d active networks at once.</string>
+    <string name="networks_none_enabled_prompt">Enable at least one network before connecting.</string>
+    <string name="qr_saved_disabled_limit">Added disabled (%1$s): active network limit (%2$d) reached.</string>
+
+    <!-- App routing dialog -->
+    <string name="app_route_button">Route</string>
+    <string name="app_route_dialog_title">Route for %1$s</string>
+    <string name="app_route_network_section">Network</string>
+    <string name="app_route_exits_section">Exit nodes</string>
+    <string name="app_route_default_network">Default</string>
+    <string name="app_route_default_network_full">Default network</string>
+    <string name="app_route_exit_auto">Auto</string>
+    <string name="app_route_direct_bypass">Direct (bypass)</string>
+    <string name="app_route_summary_format">%1$s · %2$s</string>
+    <string name="app_route_exits_connect_hint">Exit list loads once VPN is connected for this network. You can still save the network selection.</string>
+
+    <!-- Stats tab -->
+    <string name="stats_live_speed">Live speed</string>
+    <string name="stats_period_total">Period total</string>
+    <string name="stats_live_section">Live speed</string>
+    <string name="stats_history_section">Traffic history</string>
+    <string name="stats_window_1m">1m</string>
+    <string name="stats_window_15m">15m</string>
+    <string name="stats_window_1h">1h</string>
+    <string name="stats_period_24h">24h</string>
+    <string name="stats_period_7d">7d</string>
+    <string name="stats_period_30d">30d</string>
+    <string name="stats_filter_all">All</string>
+    <string name="stats_by_network_exit">By network &amp; exit</string>
+    <string name="stats_top_apps">Top apps</string>
+    <string name="stats_no_traffic">No traffic yet</string>
+    <string name="stats_rx_tx_format">↓ %1$s / ↑ %2$s</string>
+    <string name="stats_rx_format">↓ %1$s</string>
+    <string name="stats_tx_format">↑ %1$s</string>
+    <string name="stats_system_uid">System</string>
+    <string name="stats_uid_system">System</string>
+    <string name="stats_uid_unknown_other">Unknown / Other</string>
+    <string name="stats_other_label">Other</string>
+    <string name="stats_unknown_uid">UID %1$d</string>
+    <string name="stats_direct_exit">Direct</string>
+    <string name="stats_reset_button">Reset stats</string>
+    <string name="stats_reset_confirm_title">Reset traffic stats?</string>
+    <string name="stats_reset_confirm_message">This clears all recorded traffic history on this device.</string>
+    <string name="stats_reset_confirm_action">Reset</string>
+    <string name="stats_reset_done">Traffic stats cleared.</string>
 </resources>

@@ -5,17 +5,16 @@ import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
-import android.util.TypedValue
 import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
-import android.widget.LinearLayout
-import android.widget.TextView
+import android.widget.RadioButton
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.recyclerview.widget.LinearLayoutManager
+import com.google.android.material.checkbox.MaterialCheckBox
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
 import kotlinx.coroutines.Dispatchers
@@ -23,8 +22,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.dabula.vpn.R
 import org.dabula.vpn.data.ProfileStore
+import org.dabula.vpn.databinding.DialogAppRouteBinding
 import org.dabula.vpn.databinding.FragmentAppsBinding
 import org.dabula.vpn.model.AppEntry
+import org.dabula.vpn.model.AppNetworkRoute
 import org.dabula.vpn.model.ExitEntry
 import org.dabula.vpn.model.SplitMode
 import org.dabula.vpn.vpn.DabulaVpnService
@@ -131,15 +132,22 @@ class AppsFragment : Fragment() {
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                VpnStateBus.state.collect { state ->
-                    currentExits = state.exits.ifEmpty {
-                        store.getProfileSummary()?.exits ?: emptyList()
+                launch {
+                    VpnStateBus.state.collect { state ->
+                        currentExits = state.exits.ifEmpty {
+                            store.getProfileSummary()?.exits ?: emptyList()
+                        }
+                        if (!state.running && splitDirty) {
+                            splitDirty = false
+                            binding.applySplitBanner.visibility = View.GONE
+                        }
+                        renderFilteredList()
                     }
-                    if (!state.running && splitDirty) {
-                        splitDirty = false
-                        binding.applySplitBanner.visibility = View.GONE
+                }
+                launch {
+                    VpnStateBus.multiNodeStatus.collect {
+                        renderFilteredList()
                     }
-                    renderFilteredList()
                 }
             }
         }
@@ -213,10 +221,23 @@ class AppsFragment : Fragment() {
         if (_binding == null) return
         val mode = store.getSplitMode()
         val selectedPkgs = store.getSelectedPackages()
-        val perAppExits = store.getPerAppExits()
+        val appRoutes = store.loadAppNetworkRoutes()
+        val networks = store.loadNetworks()
+        val networkNamesById = networks.associate { net ->
+            net.id to net.name.ifBlank { net.certName.ifBlank { net.id } }
+        }
         val showSystem = store.getShowSystemApps()
         val query = searchQuery.lowercase()
-        val exitNamesByIp = currentExits.associate { it.ip to it.name }
+
+        val exitNamesByIp = linkedMapOf<String, String>()
+        for (exit in currentExits) {
+            if (exit.name.isNotBlank()) exitNamesByIp[exit.ip] = exit.name
+        }
+        VpnStateBus.multiNodeStatus.value?.networks?.forEach { net ->
+            for (exit in net.exits) {
+                if (exit.name.isNotBlank()) exitNamesByIp[exit.ip] = exit.name
+            }
+        }
 
         val rows = allInstalledApps
             .asSequence()
@@ -231,13 +252,14 @@ class AppsFragment : Fragment() {
                     app = app,
                     splitMode = mode,
                     splitSelected = app.packageName in selectedPkgs,
-                    selectedExitIps = perAppExits[app.packageName] ?: emptySet(),
+                    route = appRoutes[app.packageName] ?: AppNetworkRoute(),
+                    networkNamesById = networkNamesById,
                     exitNamesByIp = exitNamesByIp
                 )
             }
             .sortedWith(
                 compareByDescending<AppsAdapter.RowItem> {
-                    it.splitSelected || it.selectedExitIps.isNotEmpty()
+                    it.splitSelected || !it.route.isDefault
                 }.thenBy { it.app.label.lowercase() }
             )
             .toList()
@@ -247,90 +269,133 @@ class AppsFragment : Fragment() {
     }
 
     private fun showAppExitsDialog(app: AppEntry) {
-        val exits = currentExits.ifEmpty {
-            store.getProfileSummary()?.exits ?: emptyList()
-        }
-        if (exits.isEmpty()) {
-            Snackbar.make(binding.root, R.string.app_exits_no_exits, Snackbar.LENGTH_SHORT).show()
-            return
+        val ctx = requireContext()
+        val dialogBinding = DialogAppRouteBinding.inflate(LayoutInflater.from(ctx))
+        val existingRoute = store.loadAppNetworkRoutes()[app.packageName] ?: AppNetworkRoute()
+        val enabledNetworks = store.loadNetworks().filter { it.enabled }
+
+        val storedNetworkId = existingRoute.networkId.trim()
+        val hasEnabledStoredNetwork = storedNetworkId.isNotEmpty() && enabledNetworks.any { it.id == storedNetworkId }
+        var chosenNetworkId = if (hasEnabledStoredNetwork) storedNetworkId else ""
+        val selectedExits = if (storedNetworkId.isNotEmpty() && !hasEnabledStoredNetwork) {
+            mutableSetOf()
+        } else {
+            existingRoute.exits.toMutableSet()
         }
 
-        val currentSelected = store.getPerAppExits()[app.packageName]?.toMutableSet() ?: mutableSetOf()
-        val labels = exits.map { it.displayLabel() }.toTypedArray()
-        val checked = BooleanArray(exits.size) { index -> exits[index].ip in currentSelected }
         val sharedPeers = allInstalledApps.filter { it.uid == app.uid && it.packageName != app.packageName }
-        val titleText = "${getString(R.string.app_exits_dialog_title)}: ${app.label}"
+        if (sharedPeers.isNotEmpty()) {
+            val peerNames = sharedPeers.joinToString(", ") { it.label }
+            dialogBinding.sharedUidNoteText.visibility = View.VISIBLE
+            dialogBinding.sharedUidNoteText.text =
+                getString(R.string.app_exits_shared_uid_note, app.uid, peerNames)
+        } else {
+            dialogBinding.sharedUidNoteText.visibility = View.GONE
+        }
 
-        val builder = MaterialAlertDialogBuilder(requireContext())
-            .setMultiChoiceItems(labels, checked) { _, which, isChecked ->
-                val ip = exits[which].ip
-                if (isChecked) {
-                    currentSelected.add(ip)
-                } else {
-                    currentSelected.remove(ip)
-                }
+        fun resolveExitsForNetwork(networkId: String): List<ExitEntry> {
+            val multi = VpnStateBus.multiNodeStatus.value
+            val runtimeExits = if (networkId.isBlank()) {
+                multi?.defaultOrPrimaryNetwork()?.exits
+                    ?: currentExits.ifEmpty { store.getProfileSummary()?.exits.orEmpty() }
+            } else {
+                multi?.findNetwork(networkId)?.exits.orEmpty()
             }
+            val knownIps = runtimeExits.mapTo(HashSet()) { it.ip }
+            val extraSaved = selectedExits
+                .filter { it !in knownIps }
+                .sorted()
+                .map { ExitEntry(ip = it) }
+            return runtimeExits + extraSaved
+        }
+
+        fun populateExitCheckboxes() {
+            dialogBinding.exitsCheckboxContainer.removeAllViews()
+            val exits = resolveExitsForNetwork(chosenNetworkId)
+            dialogBinding.exitsEmptyHintText.visibility =
+                if (exits.isEmpty()) View.VISIBLE else View.GONE
+            for (exit in exits) {
+                val cb = MaterialCheckBox(ctx).apply {
+                    text = exit.displayLabel()
+                    isChecked = exit.ip in selectedExits
+                    setOnCheckedChangeListener { _, isChecked ->
+                        if (isChecked) {
+                            selectedExits.add(exit.ip)
+                        } else {
+                            selectedExits.remove(exit.ip)
+                        }
+                    }
+                }
+                dialogBinding.exitsCheckboxContainer.addView(cb)
+            }
+        }
+
+        val defaultRadio = RadioButton(ctx).apply {
+            id = View.generateViewId()
+            text = getString(R.string.app_route_default_network_full)
+            tag = ""
+        }
+        dialogBinding.networkRadioGroup.addView(defaultRadio)
+        var checkedRadioId = defaultRadio.id
+
+        for (net in enabledNetworks) {
+            val radio = RadioButton(ctx).apply {
+                id = View.generateViewId()
+                text = net.name.ifBlank { net.certName.ifBlank { net.id } }
+                tag = net.id
+            }
+            dialogBinding.networkRadioGroup.addView(radio)
+            if (net.id == chosenNetworkId) {
+                checkedRadioId = radio.id
+            }
+        }
+
+        dialogBinding.networkRadioGroup.check(checkedRadioId)
+        dialogBinding.networkRadioGroup.setOnCheckedChangeListener { group, checkedId ->
+            val radio = group.findViewById<RadioButton>(checkedId) ?: return@setOnCheckedChangeListener
+            val nextNetworkId = (radio.tag as? String).orEmpty()
+            if (nextNetworkId != chosenNetworkId) {
+                chosenNetworkId = nextNetworkId
+                selectedExits.clear()
+                populateExitCheckboxes()
+            }
+        }
+
+        populateExitCheckboxes()
+
+        MaterialAlertDialogBuilder(ctx)
+            .setTitle(getString(R.string.app_route_dialog_title, app.label))
+            .setView(dialogBinding.root)
             .setNeutralButton(R.string.reset_default) { _, _ ->
-                saveAndReloadAppExits(app.packageName, emptySet())
+                saveAndReloadAppRoute(app.packageName, AppNetworkRoute())
             }
             .setNegativeButton(R.string.cancel, null)
             .setPositiveButton(R.string.save) { _, _ ->
-                saveAndReloadAppExits(app.packageName, currentSelected)
+                val route = AppNetworkRoute(
+                    networkId = chosenNetworkId,
+                    exits = selectedExits.sorted()
+                ).normalized()
+                saveAndReloadAppRoute(app.packageName, route)
             }
-
-        if (sharedPeers.isNotEmpty()) {
-            val peerNames = sharedPeers.joinToString(", ") { it.label }
-            builder.setCustomTitle(
-                buildSharedUidDialogTitle(
-                    title = titleText,
-                    note = getString(R.string.app_exits_shared_uid_note, app.uid, peerNames)
-                )
-            )
-        } else {
-            builder.setTitle(titleText)
-        }
-
-        builder.show()
+            .show()
     }
 
-    private fun buildSharedUidDialogTitle(title: String, note: String): View {
-        val ctx = requireContext()
-        val density = resources.displayMetrics.density
-        val horizontalPad = (24 * density).toInt()
-        val topPad = (18 * density).toInt()
-        val bottomPad = (8 * density).toInt()
-
-        val container = LinearLayout(ctx).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(horizontalPad, topPad, horizontalPad, bottomPad)
-        }
-        val titleView = TextView(ctx).apply {
-            text = title
-            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_TitleLarge)
-        }
-        val noteView = TextView(ctx).apply {
-            text = note
-            setTextAppearance(com.google.android.material.R.style.TextAppearance_Material3_BodySmall)
-            val typedValue = TypedValue()
-            if (ctx.theme.resolveAttribute(com.google.android.material.R.attr.colorOnSurfaceVariant, typedValue, true)) {
-                setTextColor(typedValue.data)
-            }
-            setPadding(0, (6 * density).toInt(), 0, 0)
-        }
-        container.addView(titleView)
-        container.addView(noteView)
-        return container
-    }
-
-    private fun saveAndReloadAppExits(packageName: String, exitIps: Set<String>) {
+    private fun saveAndReloadAppRoute(packageName: String, route: AppNetworkRoute) {
         runCatching {
-            store.setAppExits(packageName, exitIps)
+            val updated = store.loadAppNetworkRoutes().toMutableMap()
+            val norm = route.normalized()
+            if (norm.isDefault) {
+                updated.remove(packageName)
+            } else {
+                updated[packageName] = norm
+            }
+            store.saveAppNetworkRoutes(updated)
         }.onFailure { err ->
             Snackbar.make(binding.root, err.message ?: "Storage error", Snackbar.LENGTH_SHORT).show()
             return
         }
         if (VpnStateBus.state.value.running) {
-            DabulaVpnService.reloadAppExits(requireContext())
+            DabulaVpnService.reloadRoutes(requireContext())
         }
         renderFilteredList()
     }

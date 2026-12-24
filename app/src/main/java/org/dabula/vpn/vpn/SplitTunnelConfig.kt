@@ -105,9 +105,15 @@ object SplitTunnelConfig {
 
 object LoopbackUrlValidator {
     private const val LOOPBACK_HOST = "127.0.0.1"
-    private val ALLOWED_PORTS = setOf(4288, 4280)
+    val BASELINE_PORTS: Set<Int> = setOf(4288, 4280)
 
-    fun isAllowedUrl(rawUrl: String?): Boolean {
+    fun isAllowed(url: String?): Boolean = isAllowedUrl(url, BASELINE_PORTS)
+
+    fun isAllowed(url: String?, allowedPorts: Set<Int>): Boolean = isAllowedUrl(url, allowedPorts)
+
+    fun isAllowedUrl(rawUrl: String?): Boolean = isAllowedUrl(rawUrl, BASELINE_PORTS)
+
+    fun isAllowedUrl(rawUrl: String?, allowedPorts: Set<Int>): Boolean {
         if (rawUrl.isNullOrBlank()) return false
         return try {
             val uri = URI(rawUrl.trim())
@@ -115,20 +121,27 @@ object LoopbackUrlValidator {
             val scheme = uri.scheme?.lowercase() ?: return false
             val host = uri.host ?: return false
             val port = uri.port
-            scheme == "http" && host == LOOPBACK_HOST && port in ALLOWED_PORTS
+            scheme == "http" &&
+                host == LOOPBACK_HOST &&
+                port in 1..65535 &&
+                port in allowedPorts
         } catch (_: Exception) {
             false
         }
     }
 
     fun isAllowedSubresourceUrl(rawUrl: String?): Boolean {
+        return isAllowedSubresourceUrl(rawUrl, BASELINE_PORTS)
+    }
+
+    fun isAllowedSubresourceUrl(rawUrl: String?, allowedPorts: Set<Int>): Boolean {
         if (rawUrl.isNullOrBlank()) return false
         val trimmed = rawUrl.trim()
-        if (isAllowedUrl(trimmed)) return true
+        if (isAllowedUrl(trimmed, allowedPorts)) return true
         if (trimmed.startsWith("data:", ignoreCase = true)) return true
         if (trimmed.startsWith("blob:", ignoreCase = true)) {
             val inner = trimmed.substring(5)
-            return isAllowedUrl(inner)
+            return isAllowedUrl(inner, allowedPorts)
         }
         return false
     }

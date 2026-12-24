@@ -67,7 +67,7 @@
             android:minHeight="40dp"
             android:paddingStart="10dp"
             android:paddingEnd="10dp"
-            android:text="@string/app_exits_button"
+            android:text="@string/app_route_button"
             android:textSize="12sp" />
 
         <com.google.android.material.checkbox.MaterialCheckBox

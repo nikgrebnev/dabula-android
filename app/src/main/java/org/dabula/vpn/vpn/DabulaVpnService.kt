@@ -18,19 +18,26 @@ import android.net.VpnService
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.quicksettings.TileService
 import android.system.OsConstants
 import androidx.core.app.NotificationCompat
 import go.Seq
 import org.dabula.vpn.R
 import org.dabula.vpn.core.mobile.Mobile
-import org.dabula.vpn.core.mobile.Node
+import org.dabula.vpn.core.mobile.MultiNode
 import org.dabula.vpn.core.mobile.PlatformCallback
 import org.dabula.vpn.data.ProfileStore
+import org.dabula.vpn.data.StatsDatabase
+import org.dabula.vpn.model.LiveStatsSnapshot
+import org.dabula.vpn.model.MultiNodeConfigBuilder
+import org.dabula.vpn.model.MultiNodeStatus
+import org.dabula.vpn.model.NetworkRuntimeStatus
 import org.dabula.vpn.model.NodeStatusSnapshot
-import org.dabula.vpn.model.ProfileSummary
+import org.dabula.vpn.model.StatsDelta
 import org.dabula.vpn.ui.MainActivity
 import java.net.InetSocketAddress
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
 import java.util.concurrent.RejectedExecutionException
 import java.util.concurrent.ScheduledFuture
@@ -45,6 +52,7 @@ class DabulaVpnService : VpnService() {
     private val mainHandler = Handler(Looper.getMainLooper())
 
     private lateinit var store: ProfileStore
+    private lateinit var statsDb: StatsDatabase
     private lateinit var connectivityManager: ConnectivityManager
     private lateinit var notificationManager: NotificationManager
 
@@ -52,13 +60,16 @@ class DabulaVpnService : VpnService() {
     private var destroyed = false
 
     @Volatile
-    private var activeNode: Node? = null
+    private var activeNode: MultiNode? = null
 
     @Volatile
-    private var currentVpnIp: String = ""
+    private var activeNetworkIds: Set<String> = emptySet()
 
     @Volatile
-    private var knownExits: Set<String>? = null
+    private var currentDefaultNetworkId: String = ""
+
+    @Volatile
+    private var lastStatsDrainElapsedMs: Long = 0L
 
     @Volatile
     private var statusTask: ScheduledFuture<*>? = null
@@ -93,9 +104,17 @@ class DabulaVpnService : VpnService() {
         super.onCreate()
         Seq.setContext(applicationContext)
         store = ProfileStore.getInstance(applicationContext)
+        statsDb = StatsDatabase.getInstance(applicationContext)
         connectivityManager = getSystemService(ConnectivityManager::class.java)
         notificationManager = getSystemService(NotificationManager::class.java)
         ensureNotificationChannel()
+        executeSafely {
+            runCatching {
+                statsDb.pruneOlderThan(keepDays = STATS_RETENTION_DAYS)
+            }.onFailure { err ->
+                VpnStateBus.appendLog("warn", "Stats prune failed: ${err.message}")
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -104,19 +123,22 @@ class DabulaVpnService : VpnService() {
                 executeSafely { stopTunnel(stopService = true) }
             }
 
-            ACTION_RELOAD_APP_EXITS -> {
-                executeSafely { applyAppExitRulesLocked() }
+            ACTION_RELOAD_APP_EXITS, ACTION_RELOAD_ROUTES -> {
+                executeSafely { applyAppRoutesLocked() }
+            }
+
+            ACTION_SET_DEFAULT_NETWORK -> {
+                val netId = intent.getStringExtra(EXTRA_NETWORK_ID)?.trim().orEmpty()
+                if (netId.isNotEmpty()) {
+                    executeSafely { applyDefaultNetworkLocked(netId) }
+                }
             }
 
             ACTION_SELECT_EXIT -> {
-                val exitIp = intent.getStringExtra(EXTRA_EXIT_IP) ?: ""
+                val exitIp = intent.getStringExtra(EXTRA_EXIT_IP).orEmpty()
+                val requestedNetId = intent.getStringExtra(EXTRA_NETWORK_ID)?.trim()
                 executeSafely {
-                    runCatching {
-                        activeNode?.selectExit(exitIp)
-                        refreshStatusLocked()
-                    }.onFailure { err ->
-                        VpnStateBus.appendLog("error", "Select exit failed: ${err.message}")
-                    }
+                    selectExitLocked(requestedNetId, exitIp)
                 }
             }
 
@@ -147,10 +169,23 @@ class DabulaVpnService : VpnService() {
         cancelStatusPolling()
         val nodeToStop = activeNode
         activeNode = null
+        activeNetworkIds = emptySet()
+        currentDefaultNetworkId = ""
         worker.shutdownNow()
+        VpnStateBus.updateMultiNodeStatus(null)
+        VpnStateBus.updateLiveStats(null)
         if (nodeToStop != null) {
+            val stopLatch = beginNodeStopLatch()
             Thread({
-                runCatching { nodeToStop.stop() }
+                try {
+                    runCatching { nodeToStop.stop() }
+                        .onFailure { err ->
+                            VpnStateBus.appendLog("warn", "Node stop error: ${err.message}")
+                        }
+                    runCatching { drainAndPersistStats(nodeToStop) }
+                } finally {
+                    finishNodeStopLatch(stopLatch)
+                }
             }, "dabula-vpn-stop").apply {
                 isDaemon = true
                 start()
@@ -171,10 +206,26 @@ class DabulaVpnService : VpnService() {
             return
         }
 
-        val qr = store.getQr()
-        if (qr.isNullOrBlank()) {
-            failStart(getString(R.string.no_profile))
+        val allNetworks = store.loadNetworks()
+        val enabledNetworks = allNetworks
+            .filter { it.enabled && it.id.isNotBlank() && it.qr.isNotBlank() }
+            .take(MultiNodeConfigBuilder.MAX_ACTIVE_NETWORKS)
+        if (enabledNetworks.isEmpty()) {
+            val msg = if (allNetworks.isEmpty()) {
+                getString(R.string.no_profile)
+            } else {
+                getString(R.string.networks_updated_stopped)
+            }
+            failStart(msg)
             return
+        }
+
+        val enabledIds = enabledNetworks.map { it.id.trim() }.toSet()
+        val storedDefaultId = store.getDefaultNetworkId()?.trim().orEmpty()
+        val defaultNetId = if (storedDefaultId in enabledIds) {
+            storedDefaultId
+        } else {
+            enabledNetworks.first().id.trim()
         }
 
         VpnStateBus.updateState {
@@ -187,21 +238,27 @@ class DabulaVpnService : VpnService() {
         }
         requestTileRefresh()
 
-        val summary: ProfileSummary
-        try {
-            val summaryJson = Mobile.inspectQR(qr)
-            summary = ProfileSummary.fromJson(summaryJson)
-            store.saveProfile(qr, summaryJson)
+        val configJson = try {
+            val appRoutes = store.buildResolvedAppRoutes(packageManager, enabledIds, defaultNetId)
+            MultiNodeConfigBuilder.buildStartConfigJson(
+                tunIp = MultiNodeConfigBuilder.DEFAULT_TUN_IP,
+                defaultNetworkId = defaultNetId,
+                networks = enabledNetworks,
+                appRoutes = appRoutes
+            )
         } catch (err: Exception) {
-            failStart(err.message ?: "Invalid profile")
+            failStart(err.message ?: "Invalid multi-network configuration")
             return
         }
 
-        knownExits = summary.exits.map { it.ip }.toSet()
-        currentVpnIp = summary.vpnIp.trim()
+        if (!awaitInFlightNodeStop()) {
+            failStart("Previous VPN tunnel is still stopping; please retry")
+            return
+        }
+        if (destroyed) return
 
         val pfd = try {
-            buildTunInterface(summary)
+            buildTunInterface(MultiNodeConfigBuilder.DEFAULT_TUN_IP)
         } catch (err: Exception) {
             failStart(err.message ?: "TUN setup failed")
             return
@@ -269,11 +326,16 @@ class DabulaVpnService : VpnService() {
             runCatching { pfd.close() }
             return
         }
+        if (!awaitInFlightNodeStop()) {
+            runCatching { pfd.close() }
+            failStart("Previous VPN tunnel is still stopping; please retry")
+            return
+        }
 
-        var startedNode: Node? = null
+        var startedNode: MultiNode? = null
         try {
             val tunFd = pfd.detachFd()
-            val node = Mobile.startNode(qr, tunFd.toLong(), filesDir.absolutePath, callback)
+            val node = Mobile.startMultiNode(configJson, tunFd.toLong(), filesDir.absolutePath, callback)
             startedNode = node
             if (destroyed) {
                 runCatching { node.stop() }
@@ -282,8 +344,10 @@ class DabulaVpnService : VpnService() {
                 return
             }
             activeNode = node
+            activeNetworkIds = enabledIds
+            currentDefaultNetworkId = defaultNetId
+            lastStatsDrainElapsedMs = SystemClock.elapsedRealtime()
 
-            applyAppExitRulesLocked()
             registerNetworkCallback()
             startStatusPolling()
             refreshStatusLocked()
@@ -292,19 +356,24 @@ class DabulaVpnService : VpnService() {
                 runCatching { startedNode.stop() }
             }
             activeNode = null
+            activeNetworkIds = emptySet()
+            currentDefaultNetworkId = ""
             unregisterNetworkCallback()
             cancelStatusPolling()
+            VpnStateBus.updateMultiNodeStatus(null)
+            VpnStateBus.updateLiveStats(null)
             if (!destroyed) {
                 failStart(err.message ?: "Failed to start VPN core")
             }
         }
     }
 
-    private fun buildTunInterface(summary: ProfileSummary): android.os.ParcelFileDescriptor {
-        if (summary.vpnIp.isBlank()) {
+    private fun buildTunInterface(tunIp: String): android.os.ParcelFileDescriptor {
+        val cleanIp = tunIp.trim()
+        if (cleanIp.isEmpty()) {
             throw IllegalStateException(getString(R.string.missing_vpn_ip))
         }
-        val addressPlan = SplitTunnelConfig.buildTunAddressPlan(summary.vpnIp)
+        val addressPlan = SplitTunnelConfig.buildTunAddressPlan(cleanIp)
         val builder = Builder()
             .setSession(getString(R.string.app_name))
             .setMtu(DEFAULT_MTU)
@@ -355,21 +424,81 @@ class DabulaVpnService : VpnService() {
             ?: throw IllegalStateException(getString(R.string.vpn_permission_denied))
     }
 
-    private fun applyAppExitRulesLocked() {
+    private fun applyAppRoutesLocked() {
         if (destroyed) return
         val node = activeNode ?: return
-        val state = VpnStateBus.state.value
-        val liveExits = if (state.exits.isNotEmpty()) {
-            state.exits.map { it.ip }.toSet()
-        } else {
-            knownExits
-        }
-        val selfIp = state.vpnIp.ifBlank { currentVpnIp }
-        val rulesJson = store.buildAppExitRulesJson(packageManager, liveExits, selfIp) ?: return
+        val appRoutes = store.buildResolvedAppRoutes(
+            packageManager = packageManager,
+            activeNetworkIds = activeNetworkIds,
+            effectiveDefaultNetworkId = currentDefaultNetworkId
+        )
+        val routesJson = MultiNodeConfigBuilder.buildAppRoutesJson(appRoutes)
         runCatching {
-            node.setAppExitRules(rulesJson)
+            node.setAppRoutes(routesJson)
         }.onFailure { err ->
-            VpnStateBus.appendLog("error", "setAppExitRules failed: ${err.message}")
+            VpnStateBus.appendLog("error", "setAppRoutes failed: ${err.message}")
+        }
+    }
+
+    private fun applyDefaultNetworkLocked(networkId: String) {
+        if (destroyed) return
+        val node = activeNode ?: return
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty() || cleanId !in activeNetworkIds) return
+        runCatching {
+            node.setDefaultNetwork(cleanId)
+            currentDefaultNetworkId = cleanId
+            store.setDefaultNetworkId(cleanId)
+            applyAppRoutesLocked()
+            refreshStatusLocked()
+        }.onFailure { err ->
+            VpnStateBus.appendLog("error", "setDefaultNetwork failed: ${err.message}")
+        }
+    }
+
+    private fun selectExitLocked(requestedNetworkId: String?, exitIp: String) {
+        if (destroyed) return
+        val node = activeNode ?: return
+        val netId = requestedNetworkId?.takeIf { it.isNotEmpty() }
+            ?: VpnStateBus.selectedNetworkId.value?.trim()?.takeIf { it in activeNetworkIds }
+            ?: currentDefaultNetworkId
+        if (netId.isEmpty()) return
+        runCatching {
+            node.selectExit(netId, exitIp)
+            refreshStatusLocked()
+        }.onFailure { err ->
+            VpnStateBus.appendLog("error", "Select exit failed: ${err.message}")
+        }
+    }
+
+    private fun pollStatusAndStatsLocked() {
+        if (destroyed) return
+        val node = activeNode ?: return
+        refreshStatusLocked()
+        val nowElapsed = SystemClock.elapsedRealtime()
+        if (nowElapsed - lastStatsDrainElapsedMs >= STATS_DRAIN_INTERVAL_MS) {
+            drainAndPersistStats(node)
+            lastStatsDrainElapsedMs = nowElapsed
+        }
+    }
+
+    private fun drainAndPersistStats(node: MultiNode) {
+        val raw = runCatching { node.drainStatsDeltasJSON() }
+            .onFailure { err ->
+                VpnStateBus.appendLog("warn", "Stats drain failed: ${err.message}")
+            }
+            .getOrNull() ?: return
+        val deltas = runCatching { StatsDelta.parseListJson(raw) }
+            .onFailure { err ->
+                VpnStateBus.appendLog("warn", "Stats parse failed: ${err.message}")
+            }
+            .getOrNull() ?: return
+        if (deltas.isNotEmpty()) {
+            runCatching {
+                statsDb.recordDeltas(deltas, System.currentTimeMillis() / 1000L)
+            }.onFailure { err ->
+                VpnStateBus.appendLog("warn", "Stats persist failed: ${err.message}")
+            }
         }
     }
 
@@ -377,43 +506,60 @@ class DabulaVpnService : VpnService() {
         if (destroyed) return
         val node = activeNode ?: return
         val raw = runCatching { node.getStatusJSON() }.getOrNull() ?: return
-        val snap = runCatching { NodeStatusSnapshot.fromJson(raw) }.getOrNull() ?: return
-        knownExits = snap.exits.map { it.ip }.toSet()
-        if (snap.vpnIp.isNotBlank()) {
-            currentVpnIp = snap.vpnIp.trim()
+        val multiStatus = runCatching { MultiNodeStatus.fromJson(raw) }.getOrNull() ?: return
+        VpnStateBus.updateMultiNodeStatus(multiStatus)
+
+        if (multiStatus.defaultNetworkId.isNotBlank()) {
+            currentDefaultNetworkId = multiStatus.defaultNetworkId
         }
+        val primaryNet = multiStatus.defaultOrPrimaryNetwork()
         val prev = VpnStateBus.state.value
+        val activeExit = primaryNet?.activeExit.orEmpty()
+        val vpnIp = primaryNet?.vpnIp.orEmpty()
+        val panelUrl = primaryNet?.panelUrl() ?: NodeStatusSnapshot.DEFAULT_PANEL_URL
+        val mapUrl = primaryNet?.mapUrl() ?: NodeStatusSnapshot.DEFAULT_MAP_URL
+        val exits = primaryNet?.exits ?: emptyList()
+
         VpnStateBus.updateState {
             it.copy(
-                running = snap.running,
+                running = multiStatus.running,
                 connecting = false,
-                statusText = if (snap.running) {
+                statusText = if (multiStatus.running) {
                     getString(R.string.status_connected)
                 } else {
                     getString(R.string.status_disconnected)
                 },
-                vpnIp = snap.vpnIp.ifBlank { it.vpnIp },
-                activeExit = snap.activeExit,
-                panelUrl = snap.panelUrl,
-                mapUrl = snap.mapUrl,
-                exits = snap.exits,
+                vpnIp = vpnIp.ifBlank { it.vpnIp },
+                activeExit = activeExit,
+                panelUrl = panelUrl,
+                mapUrl = mapUrl,
+                exits = exits,
                 lastError = null
             )
         }
-        val exitLabel = formatExitLabel(snap)
+
+        val exitLabel = formatExitLabel(primaryNet)
         notificationManager.notify(
             NOTIFICATION_ID,
-            buildNotification(connecting = !snap.running, vpnIp = snap.vpnIp, activeExit = exitLabel)
+            buildNotification(connecting = !multiStatus.running, vpnIp = vpnIp, activeExit = exitLabel)
         )
-        if (prev.activeExit != snap.activeExit || prev.running != snap.running) {
+        if (prev.activeExit != activeExit || prev.running != multiStatus.running) {
             requestTileRefresh()
+        }
+
+        val windowSec = VpnStateBus.liveStatsWindowSec.value.toLong()
+        val liveRaw = runCatching { node.getLiveStatsJSON(windowSec) }.getOrNull()
+        val liveSnap = liveRaw?.let { runCatching { LiveStatsSnapshot.fromJson(it) }.getOrNull() }
+        if (liveSnap != null) {
+            VpnStateBus.updateLiveStats(liveSnap)
         }
     }
 
-    private fun formatExitLabel(snap: NodeStatusSnapshot): String {
-        if (snap.activeExit.isBlank()) return ""
-        val match = snap.exits.firstOrNull { it.ip == snap.activeExit }
-        return match?.displayLabel() ?: snap.activeExit
+    private fun formatExitLabel(net: NetworkRuntimeStatus?): String {
+        if (net == null || net.activeExit.isBlank()) return ""
+        val match = net.exits.firstOrNull { it.ip == net.activeExit }
+        return match?.displayLabel()
+            ?: net.activeExitName.ifBlank { net.activeExit }
     }
 
     private fun stopTunnel(stopService: Boolean) {
@@ -421,12 +567,22 @@ class DabulaVpnService : VpnService() {
         cancelStatusPolling()
         val node = activeNode
         activeNode = null
+        activeNetworkIds = emptySet()
+        currentDefaultNetworkId = ""
         if (node != null) {
-            runCatching { node.stop() }
-                .onFailure { err ->
-                    VpnStateBus.appendLog("warn", "Node stop error: ${err.message}")
-                }
+            val stopLatch = beginNodeStopLatch()
+            try {
+                runCatching { node.stop() }
+                    .onFailure { err ->
+                        VpnStateBus.appendLog("warn", "Node stop error: ${err.message}")
+                    }
+                runCatching { drainAndPersistStats(node) }
+            } finally {
+                finishNodeStopLatch(stopLatch)
+            }
         }
+        VpnStateBus.updateMultiNodeStatus(null)
+        VpnStateBus.updateLiveStats(null)
         VpnStateBus.updateState {
             it.copy(
                 running = false,
@@ -447,6 +603,10 @@ class DabulaVpnService : VpnService() {
         unregisterNetworkCallback()
         cancelStatusPolling()
         activeNode = null
+        activeNetworkIds = emptySet()
+        currentDefaultNetworkId = ""
+        VpnStateBus.updateMultiNodeStatus(null)
+        VpnStateBus.updateLiveStats(null)
         VpnStateBus.appendLog("error", message)
         VpnStateBus.updateState {
             it.copy(
@@ -466,7 +626,7 @@ class DabulaVpnService : VpnService() {
         if (destroyed || worker.isShutdown) return
         try {
             statusTask = worker.scheduleWithFixedDelay(
-                { runCatching { refreshStatusLocked() } },
+                { runCatching { pollStatusAndStatsLocked() } },
                 STATUS_POLL_INTERVAL_SECONDS,
                 STATUS_POLL_INTERVAL_SECONDS,
                 TimeUnit.SECONDS
@@ -597,15 +757,53 @@ class DabulaVpnService : VpnService() {
         const val ACTION_START = "org.dabula.vpn.action.START"
         const val ACTION_STOP = "org.dabula.vpn.action.STOP"
         const val ACTION_RELOAD_APP_EXITS = "org.dabula.vpn.action.RELOAD_APP_EXITS"
+        const val ACTION_RELOAD_ROUTES = "org.dabula.vpn.action.RELOAD_ROUTES"
         const val ACTION_REAPPLY_SPLIT = "org.dabula.vpn.action.REAPPLY_SPLIT"
         const val ACTION_SELECT_EXIT = "org.dabula.vpn.action.SELECT_EXIT"
+        const val ACTION_SET_DEFAULT_NETWORK = "org.dabula.vpn.action.SET_DEFAULT_NETWORK"
         const val EXTRA_EXIT_IP = "extra_exit_ip"
+        const val EXTRA_NETWORK_ID = "extra_network_id"
 
         private const val CHANNEL_ID = "dabula_vpn_status"
         private const val NOTIFICATION_ID = 4288
         private const val DEFAULT_MTU = 1280
-        private const val STATUS_POLL_INTERVAL_SECONDS = 3L
+        private const val STATUS_POLL_INTERVAL_SECONDS = 2L
+        private const val STATS_DRAIN_INTERVAL_MS = 15_000L
+        private const val STATS_RETENTION_DAYS = 90
         private const val REBIND_DEBOUNCE_MS = 600L
+        private const val STOP_WAIT_TIMEOUT_MS = 5_000L
+
+        private val nodeLifecycleLock = Any()
+
+        @Volatile
+        private var activeStopLatch: CountDownLatch? = null
+
+        private fun beginNodeStopLatch(): CountDownLatch {
+            val latch = CountDownLatch(1)
+            synchronized(nodeLifecycleLock) {
+                activeStopLatch = latch
+            }
+            return latch
+        }
+
+        private fun finishNodeStopLatch(latch: CountDownLatch) {
+            latch.countDown()
+            synchronized(nodeLifecycleLock) {
+                if (activeStopLatch === latch) {
+                    activeStopLatch = null
+                }
+            }
+        }
+
+        private fun awaitInFlightNodeStop(): Boolean {
+            val latch = synchronized(nodeLifecycleLock) { activeStopLatch } ?: return true
+            return try {
+                latch.await(STOP_WAIT_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+        }
 
         fun start(context: Context) {
             sendAction(context, ACTION_START)
@@ -619,18 +817,32 @@ class DabulaVpnService : VpnService() {
             sendAction(context, ACTION_RELOAD_APP_EXITS)
         }
 
-        fun selectExit(context: Context, exitIp: String) {
-            sendAction(context, ACTION_SELECT_EXIT, exitIp)
+        fun reloadRoutes(context: Context) {
+            sendAction(context, ACTION_RELOAD_ROUTES)
+        }
+
+        fun selectExit(context: Context, exitIp: String, networkId: String? = null) {
+            sendAction(context, ACTION_SELECT_EXIT, exitIp = exitIp, networkId = networkId)
+        }
+
+        fun setDefaultNetwork(context: Context, networkId: String) {
+            sendAction(context, ACTION_SET_DEFAULT_NETWORK, networkId = networkId)
         }
 
         fun reapplySplit(context: Context) {
             sendAction(context, ACTION_REAPPLY_SPLIT)
         }
 
-        fun sendAction(context: Context, action: String, exitIp: String? = null) {
+        fun sendAction(
+            context: Context,
+            action: String,
+            exitIp: String? = null,
+            networkId: String? = null
+        ) {
             val intent = Intent(context, DabulaVpnService::class.java).apply {
                 this.action = action
                 if (exitIp != null) putExtra(EXTRA_EXIT_IP, exitIp)
+                if (networkId != null) putExtra(EXTRA_NETWORK_ID, networkId)
             }
             if (action == ACTION_START || action == ACTION_REAPPLY_SPLIT) {
                 try {

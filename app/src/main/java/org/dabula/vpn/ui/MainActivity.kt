@@ -35,6 +35,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var vpnFragment: VpnWebFragment
     private lateinit var mapFragment: MapWebFragment
     private lateinit var appsFragment: AppsFragment
+    private lateinit var statsFragment: StatsFragment
+    private var pendingAddNetworkScan: Boolean = false
 
     private val vpnPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
@@ -53,8 +55,13 @@ class MainActivity : AppCompatActivity() {
 
     private val qrScannerLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+            val wasAddNetwork = pendingAddNetworkScan
+            pendingAddNetworkScan = false
             if (result.resultCode == RESULT_OK) {
                 renderProfileAndState(VpnStateBus.state.value)
+                if (wasAddNetwork) {
+                    handleNetworksChangedWhileRunning()
+                }
             }
         }
 
@@ -100,26 +107,32 @@ class MainActivity : AppCompatActivity() {
             vpnFragment = VpnWebFragment()
             mapFragment = MapWebFragment()
             appsFragment = AppsFragment()
+            statsFragment = StatsFragment()
             supportFragmentManager.beginTransaction()
                 .add(R.id.fragmentContainer, vpnFragment, TAG_VPN)
                 .add(R.id.fragmentContainer, mapFragment, TAG_MAP)
                 .hide(mapFragment)
                 .add(R.id.fragmentContainer, appsFragment, TAG_APPS)
                 .hide(appsFragment)
+                .add(R.id.fragmentContainer, statsFragment, TAG_STATS)
+                .hide(statsFragment)
                 .commit()
         } else {
             val existingVpn = supportFragmentManager.findFragmentByTag(TAG_VPN) as? VpnWebFragment
             val existingMap = supportFragmentManager.findFragmentByTag(TAG_MAP) as? MapWebFragment
             val existingApps = supportFragmentManager.findFragmentByTag(TAG_APPS) as? AppsFragment
+            val existingStats = supportFragmentManager.findFragmentByTag(TAG_STATS) as? StatsFragment
 
             vpnFragment = existingVpn ?: VpnWebFragment()
             mapFragment = existingMap ?: MapWebFragment()
             appsFragment = existingApps ?: AppsFragment()
+            statsFragment = existingStats ?: StatsFragment()
 
             val selectedId = binding.bottomNav.selectedItemId
             val activeTarget: Fragment = when (selectedId) {
                 R.id.nav_map -> mapFragment
                 R.id.nav_apps -> appsFragment
+                R.id.nav_stats -> statsFragment
                 else -> vpnFragment
             }
 
@@ -137,10 +150,15 @@ class MainActivity : AppCompatActivity() {
                 tx.add(R.id.fragmentContainer, appsFragment, TAG_APPS)
                 changed = true
             }
+            if (existingStats == null) {
+                tx.add(R.id.fragmentContainer, statsFragment, TAG_STATS)
+                changed = true
+            }
             if (changed) {
                 tx.hide(vpnFragment)
                     .hide(mapFragment)
                     .hide(appsFragment)
+                    .hide(statsFragment)
                     .show(activeTarget)
                     .commit()
             }
@@ -150,6 +168,7 @@ class MainActivity : AppCompatActivity() {
             val target: Fragment = when (item.itemId) {
                 R.id.nav_map -> mapFragment
                 R.id.nav_apps -> appsFragment
+                R.id.nav_stats -> statsFragment
                 else -> vpnFragment
             }
             switchFragment(target)
@@ -162,12 +181,14 @@ class MainActivity : AppCompatActivity() {
             .hide(vpnFragment)
             .hide(mapFragment)
             .hide(appsFragment)
+            .hide(statsFragment)
             .show(target)
             .commit()
     }
 
     private fun setupControls() {
-        binding.scanQrButton.setOnClickListener { openQrScanner() }
+        binding.networksButton.setOnClickListener { openNetworksDialog() }
+        binding.scanQrButton.setOnClickListener { openQrScanner(addNetwork = false) }
         binding.connectButton.setOnClickListener {
             val state = VpnStateBus.state.value
             if (state.running || state.connecting) {
@@ -181,19 +202,48 @@ class MainActivity : AppCompatActivity() {
     private fun observeVpnState() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                VpnStateBus.state.collect { state ->
-                    renderProfileAndState(state)
+                launch {
+                    VpnStateBus.state.collect { state ->
+                        renderProfileAndState(state)
+                    }
+                }
+                launch {
+                    VpnStateBus.multiNodeStatus.collect {
+                        renderProfileAndState(VpnStateBus.state.value)
+                    }
                 }
             }
         }
     }
 
     private fun renderProfileAndState(state: VpnRuntimeState) {
-        val summary = store.getProfileSummary()
-        binding.profileSubtitle.text = if (summary != null) {
-            getString(R.string.profile_badge, summary.name.ifBlank { "Dabula" }, summary.vpnIp)
+        val networks = store.loadNetworks()
+        val defaultId = store.getDefaultNetworkId()
+        val defaultNet = networks.firstOrNull { it.id == defaultId }
+            ?: networks.firstOrNull { it.enabled }
+            ?: networks.firstOrNull()
+        val enabledCount = networks.count { it.enabled }
+
+        if (defaultNet != null) {
+            val defaultName = defaultNet.name.ifBlank { defaultNet.certName.ifBlank { defaultNet.id } }
+            binding.profileSubtitle.text = getString(
+                R.string.profile_badge,
+                defaultName,
+                defaultNet.vpnIp.ifBlank { "—" }
+            )
+            binding.networksButton.text = if (networks.size <= 1) {
+                getString(R.string.networks_button_single, defaultName)
+            } else {
+                getString(R.string.networks_button_multi, defaultName, enabledCount)
+            }
         } else {
-            getString(R.string.no_profile)
+            val summary = store.getProfileSummary()
+            binding.profileSubtitle.text = if (summary != null) {
+                getString(R.string.profile_badge, summary.name.ifBlank { "Dabula" }, summary.vpnIp)
+            } else {
+                getString(R.string.no_profile)
+            }
+            binding.networksButton.text = getString(R.string.networks_button_empty)
         }
 
         val errorMsg = state.lastError?.takeIf { it.isNotBlank() } ?: store.storageError
@@ -216,9 +266,18 @@ class MainActivity : AppCompatActivity() {
         }
 
         if (state.running) {
-            val exitMatch = state.exits.firstOrNull { it.ip == state.activeExit }
-            val exitLabel = exitMatch?.displayLabel()
-                ?: state.activeExit.ifBlank { getString(R.string.active_exit_auto) }
+            val multiDefault = VpnStateBus.multiNodeStatus.value?.defaultOrPrimaryNetwork()
+            val exitLabel = if (multiDefault != null) {
+                val exitMatch = multiDefault.exits.firstOrNull { it.ip == multiDefault.activeExit }
+                exitMatch?.displayLabel()
+                    ?: multiDefault.activeExitName.ifBlank {
+                        multiDefault.activeExit.ifBlank { getString(R.string.active_exit_auto) }
+                    }
+            } else {
+                val exitMatch = state.exits.firstOrNull { it.ip == state.activeExit }
+                exitMatch?.displayLabel()
+                    ?: state.activeExit.ifBlank { getString(R.string.active_exit_auto) }
+            }
             binding.activeExitBadge.visibility = View.VISIBLE
             binding.activeExitBadge.text = getString(R.string.active_exit_badge, exitLabel)
         } else {
@@ -237,16 +296,59 @@ class MainActivity : AppCompatActivity() {
         } else {
             getString(R.string.connect)
         }
-        binding.connectButton.isEnabled = state.running || state.connecting || store.hasProfile()
+        binding.connectButton.isEnabled =
+            state.running || state.connecting || enabledCount > 0 || store.hasProfile()
     }
 
-    fun openQrScanner() {
-        qrScannerLauncher.launch(Intent(this, QrScanActivity::class.java))
+    private fun openNetworksDialog() {
+        NetworksDialog.show(
+            context = this,
+            store = store,
+            onAddNetwork = { openQrScanner(addNetwork = true) },
+            onNetworksChanged = { topologyChanged ->
+                renderProfileAndState(VpnStateBus.state.value)
+                if (topologyChanged) {
+                    handleNetworksChangedWhileRunning()
+                }
+            }
+        )
+    }
+
+    private fun handleNetworksChangedWhileRunning() {
+        val state = VpnStateBus.state.value
+        if (!state.running && !state.connecting) return
+        val hasEnabled = store.loadNetworks().any { it.enabled }
+        if (!hasEnabled) {
+            DabulaVpnService.stop(this)
+            Snackbar.make(binding.root, R.string.networks_updated_stopped, Snackbar.LENGTH_SHORT)
+                .show()
+        } else {
+            DabulaVpnService.reapplySplit(this)
+            Snackbar.make(binding.root, R.string.networks_updated_restarting, Snackbar.LENGTH_SHORT)
+                .show()
+        }
+    }
+
+    fun openQrScanner(addNetwork: Boolean = false) {
+        pendingAddNetworkScan = addNetwork
+        val intent = Intent(this, QrScanActivity::class.java).apply {
+            if (addNetwork) {
+                putExtra(QrScanActivity.EXTRA_ADD_NETWORK, true)
+            }
+        }
+        qrScannerLauncher.launch(intent)
     }
 
     fun startVpnFromUi() {
-        if (!store.hasProfile()) {
+        val networks = store.loadNetworks()
+        if (networks.isEmpty() && !store.hasProfile()) {
             openQrScanner()
+            return
+        }
+        if (networks.isNotEmpty() && networks.none { it.enabled }) {
+            Snackbar.make(binding.root, R.string.networks_none_enabled_prompt, Snackbar.LENGTH_SHORT)
+                .show()
+            openNetworksDialog()
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -272,5 +374,6 @@ class MainActivity : AppCompatActivity() {
         private const val TAG_VPN = "tab_vpn"
         private const val TAG_MAP = "tab_map"
         private const val TAG_APPS = "tab_apps"
+        private const val TAG_STATS = "tab_stats"
     }
 }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.withContext
 import org.dabula.vpn.R
 import org.dabula.vpn.databinding.ItemAppEntryBinding
 import org.dabula.vpn.model.AppEntry
+import org.dabula.vpn.model.AppNetworkRoute
 import org.dabula.vpn.model.SplitMode
 import org.dabula.vpn.vpn.SplitTunnelConfig
 
@@ -33,7 +34,8 @@ class AppsAdapter(
         val app: AppEntry,
         val splitMode: SplitMode,
         val splitSelected: Boolean,
-        val selectedExitIps: Set<String>,
+        val route: AppNetworkRoute,
+        val networkNamesById: Map<String, String>,
         val exitNamesByIp: Map<String, String>
     )
 
@@ -118,15 +120,23 @@ class AppsAdapter(
             binding.appExitsButton.isEnabled = routed && supportsPerAppExits
             binding.appExitsButton.visibility = if (routed) View.VISIBLE else View.GONE
 
-            binding.appExitSummary.text = when {
-                !routed -> ctx.getString(R.string.app_not_routed_via_vpn)
-                item.selectedExitIps.isEmpty() -> ctx.getString(R.string.app_exits_default)
-                else -> item.selectedExitIps
-                    .sorted()
-                    .joinToString(", ") { ip ->
-                        val name = item.exitNamesByIp[ip].orEmpty().trim()
-                        if (name.isNotEmpty()) name else ip
+            binding.appExitSummary.text = if (!routed) {
+                ctx.getString(R.string.app_route_direct_bypass)
+            } else {
+                val netLabel = if (item.route.networkId.isBlank()) {
+                    ctx.getString(R.string.app_route_default_network)
+                } else {
+                    item.networkNamesById[item.route.networkId] ?: item.route.networkId
+                }
+                val exitLabel = when {
+                    item.route.exits.isEmpty() -> ctx.getString(R.string.app_route_exit_auto)
+                    item.route.exits.size == 1 -> {
+                        val ip = item.route.exits.first()
+                        item.exitNamesByIp[ip]?.trim()?.ifEmpty { ip } ?: ip
                     }
+                    else -> ctx.getString(R.string.app_exits_count, item.route.exits.size)
+                }
+                ctx.getString(R.string.app_route_summary_format, netLabel, exitLabel)
             }
 
             binding.appExitsButton.setOnClickListener {

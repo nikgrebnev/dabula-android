@@ -6,6 +6,7 @@
     <string name="tab_vpn">VPN</string>
     <string name="tab_map">Карта</string>
     <string name="tab_apps">Приложения</string>
+    <string name="tab_stats">Статистика</string>
 
     <!-- Top bar & VPN controls -->
     <string name="connect">Подключить</string>
@@ -78,4 +79,70 @@
     <!-- Quick Settings Tile -->
     <string name="tile_subtitle_off">Выкл</string>
     <string name="tile_subtitle_on">Вкл (%1$s)</string>
+
+    <!-- Multi-network manager -->
+    <string name="networks_button_empty">Сети (0)</string>
+    <string name="networks_button_single">%1$s</string>
+    <string name="networks_button_multi">%1$s · %2$d</string>
+    <string name="networks_dialog_title">Сети</string>
+    <string name="networks_empty">Сети ещё не добавлены.</string>
+    <string name="networks_add_scan_qr">+ Добавить сеть (QR)</string>
+    <string name="network_default_badge">По умолчанию</string>
+    <string name="network_set_default">Сделать основной</string>
+    <string name="network_rename">Переименовать</string>
+    <string name="network_delete">Удалить</string>
+    <string name="network_rename_title">Переименовать сеть</string>
+    <string name="network_add_name_title">Название сети</string>
+    <string name="network_name_hint">Отображаемое имя</string>
+    <string name="network_delete_title">Удалить сеть?</string>
+    <string name="network_delete_message">Удалить «%1$s» и сбросить привязанные маршруты приложений?</string>
+    <string name="network_vpn_ip_format">VPN IP: %1$s</string>
+    <string name="network_vpn_ip_unknown">VPN IP: —</string>
+    <string name="networks_updated_restarting">Список сетей обновлён, перезапуск VPN…</string>
+    <string name="networks_updated_stopped">Все сети отключены; VPN остановлен.</string>
+    <string name="networks_max_enabled_limit">Одновременно можно включить не более %1$d активных сетей.</string>
+    <string name="networks_none_enabled_prompt">Включите хотя бы одну сеть перед подключением.</string>
+    <string name="qr_saved_disabled_limit">Добавлена отключённой (%1$s): достигнут лимит активных сетей (%2$d).</string>
+
+    <!-- App routing dialog -->
+    <string name="app_route_button">Маршрут</string>
+    <string name="app_route_dialog_title">Маршрут: %1$s</string>
+    <string name="app_route_network_section">Сеть</string>
+    <string name="app_route_exits_section">Точки выхода</string>
+    <string name="app_route_default_network">По умолчанию</string>
+    <string name="app_route_default_network_full">Основная сеть</string>
+    <string name="app_route_exit_auto">Авто</string>
+    <string name="app_route_direct_bypass">Напрямую (обход)</string>
+    <string name="app_route_summary_format">%1$s · %2$s</string>
+    <string name="app_route_exits_connect_hint">Список точек выхода загрузится после подключения VPN к этой сети. Выбор сети уже можно сохранить.</string>
+
+    <!-- Stats tab -->
+    <string name="stats_live_speed">Скорость сейчас</string>
+    <string name="stats_period_total">Всего за период</string>
+    <string name="stats_live_section">Текущая скорость</string>
+    <string name="stats_history_section">История трафика</string>
+    <string name="stats_window_1m">1м</string>
+    <string name="stats_window_15m">15м</string>
+    <string name="stats_window_1h">1ч</string>
+    <string name="stats_period_24h">24ч</string>
+    <string name="stats_period_7d">7д</string>
+    <string name="stats_period_30d">30д</string>
+    <string name="stats_filter_all">Все</string>
+    <string name="stats_by_network_exit">По сетям и выходам</string>
+    <string name="stats_top_apps">Топ приложений</string>
+    <string name="stats_no_traffic">Пока нет трафика</string>
+    <string name="stats_rx_tx_format">↓ %1$s / ↑ %2$s</string>
+    <string name="stats_rx_format">↓ %1$s</string>
+    <string name="stats_tx_format">↑ %1$s</string>
+    <string name="stats_system_uid">Система</string>
+    <string name="stats_uid_system">Система</string>
+    <string name="stats_uid_unknown_other">Неизвестно / Другое</string>
+    <string name="stats_other_label">Другое</string>
+    <string name="stats_unknown_uid">UID %1$d</string>
+    <string name="stats_direct_exit">Напрямую</string>
+    <string name="stats_reset_button">Сбросить статистику</string>
+    <string name="stats_reset_confirm_title">Сбросить статистику?</string>
+    <string name="stats_reset_confirm_message">Вся сохранённая история трафика на этом устройстве будет удалена.</string>
+    <string name="stats_reset_confirm_action">Сбросить</string>
+    <string name="stats_reset_done">Статистика трафика очищена.</string>
 </resources>

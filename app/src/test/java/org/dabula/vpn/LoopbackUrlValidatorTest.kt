@@ -39,4 +39,34 @@ class LoopbackUrlValidatorTest {
         assertFalse(LoopbackUrlValidator.isAllowedSubresourceUrl("blob:https://evil.example/1234"))
         assertFalse(LoopbackUrlValidator.isAllowedSubresourceUrl("https://cdn.example.com/app.js"))
     }
+
+    @Test
+    fun allowsDynamicEphemeralPortsWhenInAllowedSet() {
+        val allowed = setOf(4288, 4280, 51342, 59001)
+        assertTrue(LoopbackUrlValidator.isAllowed("http://127.0.0.1:51342", allowed))
+        assertTrue(LoopbackUrlValidator.isAllowed("http://127.0.0.1:59001/map", allowed))
+        assertTrue(LoopbackUrlValidator.isAllowedUrl("http://127.0.0.1:51342/exits", allowed))
+        assertTrue(LoopbackUrlValidator.isAllowedSubresourceUrl("http://127.0.0.1:51342/app.js", allowed))
+        assertTrue(LoopbackUrlValidator.isAllowedSubresourceUrl("blob:http://127.0.0.1:51342/abc", allowed))
+
+        // Baseline single-arg validator still rejects dynamic ports
+        assertFalse(LoopbackUrlValidator.isAllowed("http://127.0.0.1:51342"))
+        assertFalse(LoopbackUrlValidator.isAllowedUrl("http://127.0.0.1:51342"))
+    }
+
+    @Test
+    fun rejectsZeroPortAndSpoofedDynamicUrls() {
+        val allowed = setOf(0, 4288, 4280, 51342)
+        assertFalse(LoopbackUrlValidator.isAllowed("http://127.0.0.1:0/", allowed))
+        assertFalse(LoopbackUrlValidator.isAllowed("http://127.0.0.1:0/map", setOf(4288, 4280)))
+        assertFalse(LoopbackUrlValidator.isAllowed("http://127.0.0.1/map", allowed))
+        assertFalse(LoopbackUrlValidator.isAllowed("http://127.0.0.1:59999/map", allowed))
+        assertFalse(LoopbackUrlValidator.isAllowed("https://127.0.0.1:51342/", allowed))
+        assertFalse(LoopbackUrlValidator.isAllowed("http://example.com:51342/", allowed))
+        assertFalse(LoopbackUrlValidator.isAllowed("http://localhost:51342/", allowed))
+        assertFalse(LoopbackUrlValidator.isAllowed("http://user@127.0.0.1:51342/", allowed))
+        assertFalse(LoopbackUrlValidator.isAllowed("http://user:pass@127.0.0.1:51342/", allowed))
+        assertFalse(LoopbackUrlValidator.isAllowed("http://@127.0.0.1:51342/", allowed))
+        assertFalse(LoopbackUrlValidator.isAllowedSubresourceUrl("blob:https://127.0.0.1:51342/abc", allowed))
+    }
 }

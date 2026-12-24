@@ -30,7 +30,11 @@ import org.dabula.vpn.R
 import org.dabula.vpn.core.mobile.Mobile
 import org.dabula.vpn.data.ProfileStore
 import org.dabula.vpn.databinding.ActivityQrScanBinding
+import org.dabula.vpn.databinding.DialogNetworkNameBinding
+import org.dabula.vpn.model.MultiNodeConfigBuilder
+import org.dabula.vpn.model.NetworkIdGenerator
 import org.dabula.vpn.model.ProfileSummary
+import org.dabula.vpn.model.StoredNetworkProfile
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -237,25 +241,23 @@ class QrScanActivity : AppCompatActivity() {
 
     private fun validateAndSaveQr(rawQr: String) {
         val cleanedQr = rawQr.trim()
+        val addNetworkMode = intent.getBooleanExtra(EXTRA_ADD_NETWORK, false)
         lifecycleScope.launch {
             val result = withContext(Dispatchers.IO) {
                 runCatching {
                     val summaryJson = Mobile.inspectQR(cleanedQr)
                     val summary = ProfileSummary.fromJson(summaryJson)
-                    store.saveProfile(cleanedQr, summaryJson)
-                    summary
+                    Pair(summaryJson, summary)
                 }
             }
 
-            result.onSuccess { summary ->
+            result.onSuccess { (summaryJson, summary) ->
                 lastRejectedPayload = null
-                Toast.makeText(
-                    this@QrScanActivity,
-                    getString(R.string.qr_saved, summary.name.ifBlank { summary.vpnIp }),
-                    Toast.LENGTH_SHORT
-                ).show()
-                setResult(RESULT_OK)
-                finish()
+                if (addNetworkMode) {
+                    promptAndSaveNewNetwork(cleanedQr, summary)
+                } else {
+                    saveScannedProfile(cleanedQr, summaryJson, summary)
+                }
             }.onFailure { err ->
                 lastRejectedPayload = cleanedQr
                 lastRejectedAtMs = System.currentTimeMillis()
@@ -273,7 +275,132 @@ class QrScanActivity : AppCompatActivity() {
         }
     }
 
+    private fun saveScannedProfile(
+        cleanedQr: String,
+        summaryJson: String,
+        summary: ProfileSummary
+    ) {
+        lifecycleScope.launch {
+            val savedResult = withContext(Dispatchers.IO) {
+                runCatching {
+                    val existingNetworks = store.loadNetworks()
+                    if (existingNetworks.isEmpty()) {
+                        val nextId = NetworkIdGenerator.nextId(emptyList())
+                        val certName = summary.name.trim()
+                        store.addOrUpdateNetwork(
+                            StoredNetworkProfile(
+                                id = nextId,
+                                name = certName.ifBlank { nextId },
+                                qr = cleanedQr,
+                                enabled = true,
+                                vpnIp = summary.vpnIp.trim(),
+                                certName = certName,
+                                expiresAtEpochSec = summary.notAfter,
+                                addedAtEpochMs = System.currentTimeMillis()
+                            )
+                        )
+                    } else {
+                        store.saveProfile(cleanedQr, summaryJson)
+                    }
+                    summary.name.ifBlank { summary.vpnIp }
+                }
+            }
+            savedResult.onSuccess { displayName ->
+                Toast.makeText(
+                    this@QrScanActivity,
+                    getString(R.string.qr_saved, displayName),
+                    Toast.LENGTH_SHORT
+                ).show()
+                setResult(RESULT_OK)
+                finish()
+            }.onFailure { err ->
+                Snackbar.make(
+                    binding.root,
+                    getString(R.string.qr_invalid, err.message ?: "unknown"),
+                    Snackbar.LENGTH_LONG
+                ).show()
+                isProcessing.set(false)
+            }
+        }
+    }
+
+    private fun promptAndSaveNewNetwork(cleanedQr: String, summary: ProfileSummary) {
+        val existingIds = store.loadNetworks().map { it.id }
+        val generatedId = NetworkIdGenerator.nextId(existingIds)
+        val certName = summary.name.trim()
+        val defaultName = certName.ifBlank { generatedId }
+
+        val nameBinding = DialogNetworkNameBinding.inflate(layoutInflater)
+        nameBinding.networkNameInput.setText(defaultName)
+        nameBinding.networkNameInput.setSelection(defaultName.length)
+
+        MaterialAlertDialogBuilder(this)
+            .setTitle(R.string.network_add_name_title)
+            .setView(nameBinding.root)
+            .setCancelable(false)
+            .setNegativeButton(R.string.cancel) { _, _ ->
+                isProcessing.set(false)
+            }
+            .setPositiveButton(R.string.save) { _, _ ->
+                val chosenName = nameBinding.networkNameInput.text
+                    ?.toString()
+                    ?.trim()
+                    ?.ifEmpty { defaultName }
+                    ?: defaultName
+                lifecycleScope.launch {
+                    val saved = withContext(Dispatchers.IO) {
+                        runCatching {
+                            val currentNetworks = store.loadNetworks()
+                            val enabledCount = currentNetworks.count { it.enabled }
+                            val shouldEnable = enabledCount < MultiNodeConfigBuilder.MAX_ACTIVE_NETWORKS
+                            val profile = store.addOrUpdateNetwork(
+                                StoredNetworkProfile(
+                                    id = generatedId,
+                                    name = chosenName,
+                                    qr = cleanedQr,
+                                    enabled = shouldEnable,
+                                    vpnIp = summary.vpnIp.trim(),
+                                    certName = certName,
+                                    expiresAtEpochSec = summary.notAfter,
+                                    addedAtEpochMs = System.currentTimeMillis()
+                                )
+                            )
+                            profile to shouldEnable
+                        }
+                    }
+                    saved.onSuccess { (profile, enabled) ->
+                        val displayName = profile.name.ifBlank { profile.vpnIp }
+                        val toastMsg = if (enabled) {
+                            getString(R.string.qr_saved, displayName)
+                        } else {
+                            getString(
+                                R.string.qr_saved_disabled_limit,
+                                displayName,
+                                MultiNodeConfigBuilder.MAX_ACTIVE_NETWORKS
+                            )
+                        }
+                        Toast.makeText(
+                            this@QrScanActivity,
+                            toastMsg,
+                            if (enabled) Toast.LENGTH_SHORT else Toast.LENGTH_LONG
+                        ).show()
+                        setResult(RESULT_OK)
+                        finish()
+                    }.onFailure { err ->
+                        Snackbar.make(
+                            binding.root,
+                            getString(R.string.qr_invalid, err.message ?: "unknown"),
+                            Snackbar.LENGTH_LONG
+                        ).show()
+                        isProcessing.set(false)
+                    }
+                }
+            }
+            .show()
+    }
+
     companion object {
+        const val EXTRA_ADD_NETWORK = "extra_add_network"
         private const val INVALID_SNACKBAR_COOLDOWN_MS = 2000L
         private const val INVALID_PAYLOAD_THROTTLE_MS = 2000L
     }
