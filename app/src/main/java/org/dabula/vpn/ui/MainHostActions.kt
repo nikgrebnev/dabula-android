@@ -7,4 +7,5 @@ interface MainHostActions {
     fun openNetworksSheet()
     fun navigateToTab(menuItemId: Int)
     fun onNetworksMutated(requiresVpnRestart: Boolean)
+    fun refreshUpdateBadge() {}
 }

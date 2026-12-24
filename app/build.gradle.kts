@@ -1,7 +1,37 @@
+import java.io.File
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
 }
+
+val localProps = Properties().apply {
+    val file = rootProject.file("local.properties")
+    if (file.isFile) {
+        file.inputStream().use { load(it) }
+    }
+}
+
+fun resolveSigningProp(name: String): String? {
+    return localProps.getProperty(name)?.trim()?.takeIf { it.isNotEmpty() }
+        ?: System.getenv(name)?.trim()?.takeIf { it.isNotEmpty() }
+}
+
+val releaseKeystorePath = resolveSigningProp("DABULA_KEYSTORE_PATH")
+val releaseKeystorePassword = resolveSigningProp("DABULA_KEYSTORE_PASSWORD")
+val releaseKeyAlias = resolveSigningProp("DABULA_KEY_ALIAS")
+val releaseKeyPassword = resolveSigningProp("DABULA_KEY_PASSWORD")
+val releaseKeystoreFile = releaseKeystorePath
+    ?.let { path ->
+        val candidate = File(path)
+        if (candidate.isAbsolute) candidate else rootProject.file(path)
+    }
+    ?.takeIf { it.isFile }
+val hasReleaseSigning = releaseKeystoreFile != null &&
+    releaseKeystorePassword != null &&
+    releaseKeyAlias != null &&
+    releaseKeyPassword != null
 
 android {
     namespace = "org.dabula.vpn"
@@ -19,6 +49,17 @@ android {
         }
     }
 
+    if (hasReleaseSigning) {
+        signingConfigs {
+            create("release") {
+                storeFile = releaseKeystoreFile
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = true
@@ -27,6 +68,9 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

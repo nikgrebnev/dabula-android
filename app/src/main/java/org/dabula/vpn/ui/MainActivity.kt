@@ -14,11 +14,16 @@ import androidx.core.view.ViewCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import com.google.android.material.snackbar.Snackbar
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.dabula.vpn.R
 import org.dabula.vpn.data.ProfileStore
 import org.dabula.vpn.databinding.ActivityMainBinding
+import org.dabula.vpn.update.UpdateChecker
 import org.dabula.vpn.vpn.DabulaVpnService
 import org.dabula.vpn.vpn.VpnStateBus
 
@@ -26,6 +31,7 @@ class MainActivity : AppCompatActivity(), MainHostActions {
 
     private lateinit var binding: ActivityMainBinding
     private lateinit var store: ProfileStore
+    private lateinit var importCoordinator: ProfileImportCoordinator
 
     private var homeFragment: HomeFragment? = null
     private var appsFragment: AppsFragment? = null
@@ -84,10 +90,28 @@ class MainActivity : AppCompatActivity(), MainHostActions {
         applyWindowInsets()
 
         store = ProfileStore.getInstance(this)
+        importCoordinator = ProfileImportCoordinator(
+            activity = this,
+            store = store,
+            hostActions = this,
+            anchorView = binding.root
+        )
         currentTabId = savedInstanceState?.getInt(STATE_CURRENT_TAB_ID, R.id.nav_home)
             ?: R.id.nav_home
 
         setupFragments(savedInstanceState)
+
+        if (savedInstanceState == null) {
+            importCoordinator.handleIncomingIntent(intent)
+        }
+        refreshUpdateBadge()
+        triggerBackgroundUpdateCheck()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        importCoordinator.handleIncomingIntent(intent)
     }
 
     override fun onStart() {
@@ -101,6 +125,11 @@ class MainActivity : AppCompatActivity(), MainHostActions {
     override fun onStop() {
         VpnStateBus.setUiForeground(false)
         super.onStop()
+    }
+
+    override fun onDestroy() {
+        importCoordinator.dismiss()
+        super.onDestroy()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -319,6 +348,33 @@ class MainActivity : AppCompatActivity(), MainHostActions {
             }
         }
         refreshFragmentsAfterMutation()
+    }
+
+    override fun refreshUpdateBadge() {
+        val currentVersion = UpdateChecker.resolveInstalledVersion(this)
+        val hasUpdate = UpdateChecker.getCachedAvailableVersion(this, currentVersion) != null
+        if (hasUpdate) {
+            val badge = binding.bottomNav.getOrCreateBadge(R.id.nav_more)
+            badge.isVisible = true
+            badge.clearNumber()
+        } else {
+            binding.bottomNav.removeBadge(R.id.nav_more)
+        }
+        moreFragment?.takeIf { it.isAdded }?.refreshUpdateStatus()
+    }
+
+    private fun triggerBackgroundUpdateCheck() {
+        val appCtx = applicationContext
+        lifecycleScope.launch {
+            val result = withContext(Dispatchers.IO) {
+                val currentVersion = UpdateChecker.resolveInstalledVersion(appCtx)
+                UpdateChecker.purgeStaleUpdateApks(appCtx, currentVersion)
+                UpdateChecker.checkForUpdateIfDue(appCtx, currentVersion)
+            }
+            if (result != null && !isFinishing && !isDestroyed) {
+                refreshUpdateBadge()
+            }
+        }
     }
 
     private fun refreshFragmentsAfterMutation() {

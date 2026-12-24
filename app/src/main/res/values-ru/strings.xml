@@ -284,4 +284,42 @@
     <string name="load_test_copied">Отчёт скопирован</string>
     <string name="networks_expiry_expired">Сертификат истёк</string>
     <string name="networks_expiry_soon">Истекает через %1$d дн.</string>
+
+    <!-- Deep-link & Share-intent import -->
+    <string name="import_action">Импортировать</string>
+    <string name="import_dialog_title">Импортировать профиль Dabula?</string>
+    <string name="import_cert_name">Сертификат: %1$s</string>
+    <string name="import_cert_name_unknown">Профиль без имени</string>
+    <string name="import_nodes_count">Выходов: %1$d · Маяков: %2$d</string>
+    <string name="import_invalid_link">В ссылке или тексте не найден корректный профиль Dabula.</string>
+    <string name="import_error_title">Ошибка импорта</string>
+    <string name="ok">ОК</string>
+
+    <!-- App updates -->
+    <string name="more_update_title">Обновление приложения</string>
+    <string name="more_update_current">Версия v%1$s</string>
+    <string name="more_update_available_sub">Доступно обновление: %1$s (текущая v%2$s)</string>
+    <string name="more_update_badge">Новое</string>
+    <string name="update_dialog_title">Обновление приложения</string>
+    <string name="update_checking">Проверка обновлений…</string>
+    <string name="update_up_to_date">Установлена последняя версия (v%1$s).</string>
+    <string name="update_available_title">Доступна версия %1$s</string>
+    <string name="update_version_detail">Установлена: v%1$s · Файл: %2$s</string>
+    <string name="update_downloading">Загрузка и проверка…</string>
+    <string name="update_progress_pct">%1$d%%</string>
+    <string name="update_ready_to_install">SHA-256 и подпись подтверждены. Готово к установке %1$s.</string>
+    <string name="update_install_button">Установить</string>
+    <string name="update_download_install_button">Скачать и установить</string>
+    <string name="update_permission_needed">Разрешите установку из неизвестных источников для Dabula VPN в настройках Android, затем снова нажмите «Установить».</string>
+    <string name="update_open_settings">Открыть настройки</string>
+    <string name="update_error_check">Не удалось проверить обновления: %1$s</string>
+    <string name="update_error_insecure">Небезопасный HTTP-адрес обновления заблокирован.</string>
+    <string name="update_error_missing_checksum">У релиза отсутствует SHA-256; установка заблокирована.</string>
+    <string name="update_error_checksum">Контрольная сумма SHA-256 не совпала; файл удалён.</string>
+    <string name="update_error_signing">Сертификат подписи не совпадает с установленным приложением; файл удалён.</string>
+    <string name="update_error_downgrade">Код версии обновления не новее установленного приложения; установка заблокирована.</string>
+    <string name="update_error_network">Ошибка загрузки: %1$s</string>
+    <string name="update_error_io">Ошибка записи файла: %1$s</string>
+    <string name="update_install_launch_failed">Не удалось запустить установщик Android.</string>
+    <string name="close">Закрыть</string>
 </resources>

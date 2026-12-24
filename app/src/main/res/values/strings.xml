@@ -284,4 +284,42 @@
     <string name="load_test_copied">Load test report copied</string>
     <string name="networks_expiry_expired">Certificate expired</string>
     <string name="networks_expiry_soon">Expires in %1$d d</string>
+
+    <!-- Deep-link & Share-intent import -->
+    <string name="import_action">Import</string>
+    <string name="import_dialog_title">Import Dabula profile?</string>
+    <string name="import_cert_name">Certificate: %1$s</string>
+    <string name="import_cert_name_unknown">Unnamed profile</string>
+    <string name="import_nodes_count">Exits: %1$d · Lighthouses: %2$d</string>
+    <string name="import_invalid_link">No valid Dabula profile found in the shared link or text.</string>
+    <string name="import_error_title">Import failed</string>
+    <string name="ok">OK</string>
+
+    <!-- App updates -->
+    <string name="more_update_title">App update</string>
+    <string name="more_update_current">Version v%1$s</string>
+    <string name="more_update_available_sub">Update available: %1$s (current v%2$s)</string>
+    <string name="more_update_badge">New</string>
+    <string name="update_dialog_title">App update</string>
+    <string name="update_checking">Checking for updates…</string>
+    <string name="update_up_to_date">You are using the latest version (v%1$s).</string>
+    <string name="update_available_title">Version %1$s is available</string>
+    <string name="update_version_detail">Installed: v%1$s · Asset: %2$s</string>
+    <string name="update_downloading">Downloading and verifying…</string>
+    <string name="update_progress_pct">%1$d%%</string>
+    <string name="update_ready_to_install">Verified SHA-256 and signing certificate. Ready to install %1$s.</string>
+    <string name="update_install_button">Install</string>
+    <string name="update_download_install_button">Download &amp; Install</string>
+    <string name="update_permission_needed">Allow installing unknown apps for Dabula VPN in Android settings, then tap Install again.</string>
+    <string name="update_open_settings">Open settings</string>
+    <string name="update_error_check">Update check failed: %1$s</string>
+    <string name="update_error_insecure">Blocked insecure non-HTTPS update URL.</string>
+    <string name="update_error_missing_checksum">Release has no SHA-256 checksum; installation blocked.</string>
+    <string name="update_error_checksum">SHA-256 checksum mismatch; downloaded file deleted.</string>
+    <string name="update_error_signing">Signing certificate does not match the installed app; downloaded file deleted.</string>
+    <string name="update_error_downgrade">Update version code is not newer than the installed app; installation blocked.</string>
+    <string name="update_error_network">Download failed: %1$s</string>
+    <string name="update_error_io">Storage error: %1$s</string>
+    <string name="update_install_launch_failed">Could not launch Android package installer.</string>
+    <string name="close">Close</string>
 </resources>

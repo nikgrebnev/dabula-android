@@ -8,6 +8,7 @@ import android.view.LayoutInflater
 import android.view.View
 import android.view.ViewGroup
 import android.widget.Toast
+import androidx.appcompat.app.AlertDialog
 import androidx.fragment.app.Fragment
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -17,6 +18,7 @@ import org.dabula.vpn.R
 import org.dabula.vpn.data.ProfileStore
 import org.dabula.vpn.databinding.FragmentMoreBinding
 import org.dabula.vpn.model.MultiNodeStatus
+import org.dabula.vpn.update.UpdateChecker
 import org.dabula.vpn.vpn.VpnStateBus
 
 class MoreFragment : Fragment() {
@@ -25,6 +27,7 @@ class MoreFragment : Fragment() {
     private val binding get() = _binding!!
 
     private lateinit var store: ProfileStore
+    private var activeUpdateDialog: AlertDialog? = null
 
     override fun onCreateView(
         inflater: LayoutInflater,
@@ -78,8 +81,17 @@ class MoreFragment : Fragment() {
         binding.webPanelRow.setOnClickListener {
             startActivity(WebToolActivity.createIntent(requireContext(), WebToolActivity.MODE_PANEL))
         }
+        binding.updateRow.setOnClickListener {
+            if (activeUpdateDialog?.isShowing == true) return@setOnClickListener
+            val dialog = UpdateDialog.show(requireContext(), viewLifecycleOwner) {
+                refreshUpdateStatus()
+                (activity as? MainHostActions)?.refreshUpdateBadge()
+            }
+            activeUpdateDialog = dialog
+        }
 
         refreshNetworkCounts()
+        refreshUpdateStatus()
         renderMultiNodeStatus(VpnStateBus.multiNodeStatus.value)
         renderLogsCount(VpnStateBus.logs.value)
 
@@ -103,6 +115,7 @@ class MoreFragment : Fragment() {
         super.onResume()
         if (_binding != null && !isHidden) {
             refreshNetworkCounts()
+            refreshUpdateStatus()
         }
     }
 
@@ -110,12 +123,33 @@ class MoreFragment : Fragment() {
         super.onHiddenChanged(hidden)
         if (!hidden && _binding != null) {
             refreshNetworkCounts()
+            refreshUpdateStatus()
         }
     }
 
     override fun onDestroyView() {
+        activeUpdateDialog?.dismiss()
+        activeUpdateDialog = null
         _binding = null
         super.onDestroyView()
+    }
+
+    internal fun refreshUpdateStatus() {
+        val b = _binding ?: return
+        val ctx = context ?: return
+        val currentVersion = resolveVersionName()
+        val available = UpdateChecker.getCachedAvailableVersion(ctx, currentVersion)
+        if (available != null) {
+            b.updateSubtitleText.text = getString(
+                R.string.more_update_available_sub,
+                available,
+                currentVersion
+            )
+            b.updateAvailableBadge.visibility = View.VISIBLE
+        } else {
+            b.updateSubtitleText.text = getString(R.string.more_update_current, currentVersion)
+            b.updateAvailableBadge.visibility = View.GONE
+        }
     }
 
     private fun refreshNetworkCounts() {
