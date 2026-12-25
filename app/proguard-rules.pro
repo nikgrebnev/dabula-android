@@ -1,3 +1,5 @@
 -keep class org.dabula.vpn.core.** { *; }
 -keep class go.** { *; }
 -dontwarn go.**
+-dontwarn javax.annotation.Nullable
+-dontwarn javax.annotation.concurrent.GuardedBy
