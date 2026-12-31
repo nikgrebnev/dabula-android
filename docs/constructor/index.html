@@ -1,0 +1,2054 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dabula Android Provisioning, QR &amp; Routing Constructor</title>
+<style>
+  :root {
+    --bg: #090d14;
+    --bg-elev: #101723;
+    --bg-card: #141d2c;
+    --bg-input: #0b111c;
+    --bg-code: #070b12;
+    --border: #233046;
+    --border-strong: #324461;
+    --text: #e6edf7;
+    --text-muted: #94a3b8;
+    --text-dim: #64748b;
+    --accent: #38bdf8;
+    --accent-soft: rgba(56, 189, 248, 0.14);
+    --accent-strong: #0ea5e9;
+    --green: #34d399;
+    --green-soft: rgba(52, 211, 153, 0.14);
+    --amber: #fbbf24;
+    --amber-soft: rgba(251, 191, 36, 0.14);
+    --red: #f87171;
+    --red-soft: rgba(248, 113, 113, 0.16);
+    --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, "Helvetica Neue", Arial, sans-serif;
+  }
+  [data-theme="light"] {
+    --bg: #f4f7fb;
+    --bg-elev: #ffffff;
+    --bg-card: #ffffff;
+    --bg-input: #f8fafc;
+    --bg-code: #0f172a;
+    --border: #dce4ef;
+    --border-strong: #c2cfe0;
+    --text: #0f172a;
+    --text-muted: #475569;
+    --text-dim: #64748b;
+    --accent: #175cd3;
+    --accent-soft: rgba(23, 92, 211, 0.1);
+    --accent-strong: #1248a8;
+    --green: #059669;
+    --green-soft: rgba(5, 150, 105, 0.12);
+    --amber: #b45309;
+    --amber-soft: rgba(217, 119, 6, 0.14);
+    --red: #dc2626;
+    --red-soft: rgba(220, 38, 38, 0.12);
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; min-height: 100%;
+    background: var(--bg); color: var(--text);
+    font-family: var(--sans); font-size: 13.5px; line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input, select { font-family: inherit; }
+  button { cursor: pointer; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    min-height: 56px; padding: 8px 18px;
+    background: var(--bg-elev); border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .brand-group { display: flex; align-items: center; gap: 10px; min-width: 0; }
+  .brand-mark {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 28px; height: 28px; border-radius: 7px; flex-shrink: 0;
+    background: linear-gradient(135deg, #175cd3, #38bdf8); color: #ffffff;
+    font-weight: 800; font-size: 14px; font-family: var(--mono);
+  }
+  .brand-title { font-weight: 700; font-size: 15px; letter-spacing: -0.01em; white-space: nowrap; }
+  .brand-sub { font-size: 12px; color: var(--text-dim); white-space: nowrap; }
+  .top-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .pill-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 8px; font-size: 12.5px; font-weight: 600;
+    background: var(--bg-card); color: var(--text); border: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  .pill-btn:hover { border-color: var(--accent); text-decoration: none; }
+  .seg {
+    display: inline-flex; border-radius: 8px; overflow: hidden;
+    border: 1px solid var(--border); background: var(--bg-input);
+  }
+  .seg button {
+    border: 0; background: transparent; color: var(--text-muted);
+    padding: 5px 10px; font-size: 12px; font-weight: 700;
+  }
+  .seg button.active { background: var(--accent); color: #04101d; }
+  [data-theme="light"] .seg button.active { color: #ffffff; }
+
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 11px; border-radius: 999px; font-size: 12px; font-weight: 700;
+    border: 1px solid transparent;
+  }
+  .status-pill.valid { background: var(--green-soft); color: var(--green); border-color: rgba(52, 211, 153, 0.35); }
+  .status-pill.warn { background: var(--amber-soft); color: var(--amber); border-color: rgba(251, 191, 36, 0.35); }
+  .status-pill.error { background: var(--red-soft); color: var(--red); border-color: rgba(248, 113, 113, 0.4); }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+  .presets-section { max-width: 1600px; margin: 0 auto; padding: 12px 18px 4px; }
+  .presets-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    margin-bottom: 8px; flex-wrap: wrap;
+  }
+  .presets-label {
+    font-size: 11px; font-weight: 700; text-transform: uppercase;
+    letter-spacing: 0.08em; color: var(--text-dim);
+  }
+  .presets-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+  .preset-card {
+    text-align: left; padding: 9px 11px; border-radius: 9px;
+    background: var(--bg-elev); border: 1px solid var(--border); color: var(--text);
+    transition: border-color .14s, background .14s;
+    display: flex; flex-direction: column; gap: 2px; min-width: 0;
+  }
+  .preset-card:hover { border-color: var(--accent); }
+  .preset-card.active {
+    border-color: var(--accent); background: var(--accent-soft);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .preset-top { display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+  .preset-title { font-weight: 700; font-size: 12.5px; color: var(--text); }
+  .preset-tag {
+    font-family: var(--mono); font-size: 10.5px; padding: 1px 6px; border-radius: 4px;
+    background: var(--bg-input); color: var(--accent); border: 1px solid var(--border);
+    flex-shrink: 0;
+  }
+  .preset-desc { font-size: 11.5px; color: var(--text-muted); line-height: 1.35; }
+
+  .workspace {
+    max-width: 1600px; margin: 0 auto; padding: 12px 18px 28px;
+    display: grid; grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr); gap: 14px;
+    align-items: start;
+  }
+  .col-left, .col-right { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .card {
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px;
+    padding: 13px 14px; min-width: 0;
+  }
+  .card-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 10px; padding-bottom: 8px; border-bottom: 1px solid var(--border);
+    flex-wrap: wrap;
+  }
+  .card-title { font-weight: 700; font-size: 13.5px; letter-spacing: -0.01em; }
+  .card-hint { font-size: 11.5px; color: var(--text-dim); }
+
+  .form-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; }
+  .form-grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .field { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  .field label { font-size: 11.5px; font-weight: 600; color: var(--text-muted); }
+  .field input[type="text"],
+  .field input[type="number"],
+  .field select {
+    width: 100%; padding: 6px 8px; border-radius: 6px; font-size: 12.5px;
+    background: var(--bg-input); color: var(--text); border: 1px solid var(--border);
+    outline: none;
+  }
+  .field input:focus, .field select:focus { border-color: var(--accent); }
+  .mono-in { font-family: var(--mono); }
+
+  .toggles-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+  .chk-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 9px; border-radius: 7px; font-size: 12px; font-weight: 500;
+    background: var(--bg-input); border: 1px solid var(--border); color: var(--text);
+    user-select: none; cursor: pointer;
+  }
+  .chk-pill input { accent-color: var(--accent); margin: 0; }
+
+  .btn-sm {
+    padding: 4px 9px; border-radius: 6px; font-size: 11.5px; font-weight: 600;
+    background: var(--bg-input); color: var(--text); border: 1px solid var(--border);
+  }
+  .btn-sm:hover { border-color: var(--accent); }
+  .btn-sm.primary { background: var(--accent); color: #04101d; border-color: transparent; }
+  [data-theme="light"] .btn-sm.primary { color: #ffffff; }
+  .btn-sm.danger { color: var(--red); }
+  .btn-sm.danger:hover { border-color: var(--red); background: var(--red-soft); }
+
+  .net-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .net-pill {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 5px 10px; border-radius: 8px; font-size: 12px;
+    background: var(--bg-input); border: 1px solid var(--border); color: var(--text-muted);
+  }
+  .net-pill.active {
+    background: var(--accent-soft); border-color: var(--accent); color: var(--text); font-weight: 600;
+  }
+  .role-badge {
+    font-family: var(--mono); font-size: 10px; font-weight: 700; text-transform: uppercase;
+    padding: 1px 5px; border-radius: 4px; background: var(--bg-card); color: var(--accent);
+    border: 1px solid var(--border);
+  }
+
+  .sub-panel {
+    margin-top: 10px; padding: 10px 11px; border-radius: 8px;
+    background: var(--bg-card); border: 1px solid var(--border);
+  }
+  .sub-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    margin-bottom: 8px; flex-wrap: wrap;
+  }
+  .sub-title { font-size: 12px; font-weight: 700; color: var(--text); }
+  .row-grid-lh {
+    display: grid; grid-template-columns: 110px 128px 1fr 28px; gap: 6px; align-items: center; margin-bottom: 6px;
+  }
+  .row-grid-exit {
+    display: grid; grid-template-columns: 118px 136px 1fr 28px; gap: 6px; align-items: center; margin-bottom: 6px;
+  }
+  .row-grid-route {
+    display: grid; grid-template-columns: 1.1fr 120px 1fr 28px; gap: 6px; align-items: center; margin-bottom: 6px;
+  }
+  .row-grid-app {
+    display: grid; grid-template-columns: 1.05fr 145px 1fr; gap: 6px; align-items: center; margin-bottom: 6px;
+  }
+  .mini-in, .mini-sel {
+    width: 100%; padding: 5px 7px; border-radius: 5px; font-size: 12px;
+    background: var(--bg-input); color: var(--text); border: 1px solid var(--border);
+  }
+  .mini-in { font-family: var(--mono); }
+
+  .val-list { display: flex; flex-direction: column; gap: 6px; }
+  .val-item {
+    display: flex; align-items: flex-start; gap: 8px;
+    padding: 7px 10px; border-radius: 7px; font-size: 12px;
+  }
+  .val-item.error { background: var(--red-soft); color: var(--red); border: 1px solid rgba(248, 113, 113, 0.3); }
+  .val-item.warn { background: var(--amber-soft); color: var(--amber); border: 1px solid rgba(251, 191, 36, 0.3); }
+  .val-item.ok { background: var(--green-soft); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.3); }
+
+  .output-card {
+    position: sticky; top: 68px;
+    background: var(--bg-elev); border: 1px solid var(--border); border-radius: 10px;
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .tabs-bar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 10px; border-bottom: 1px solid var(--border); background: var(--bg-card);
+    flex-wrap: wrap;
+  }
+  .tabs-group { display: flex; flex-wrap: wrap; gap: 4px; }
+  .tab-btn {
+    padding: 6px 10px; border-radius: 6px; font-size: 12px; font-weight: 600;
+    background: transparent; border: 1px solid transparent; color: var(--text-muted);
+  }
+  .tab-btn:hover { color: var(--text); background: var(--bg-input); }
+  .tab-btn.active {
+    background: var(--accent-soft); color: var(--accent); border-color: rgba(56, 189, 248, 0.35);
+  }
+  .out-toolbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 12px; border-bottom: 1px solid var(--border); background: var(--bg-elev);
+    flex-wrap: wrap;
+  }
+  .out-meta { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-muted); flex-wrap: wrap; }
+  .privacy-badge {
+    display: inline-flex; align-items: center; gap: 5px;
+    padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700;
+    background: var(--green-soft); color: var(--green); border: 1px solid rgba(52, 211, 153, 0.32);
+  }
+  .out-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+  .qr-stage {
+    display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 14px;
+    padding: 14px; border-bottom: 1px solid var(--border); background: var(--bg-card);
+    align-items: center;
+  }
+  .qr-box {
+    background: #ffffff; border-radius: 12px; padding: 12px;
+    display: flex; align-items: center; justify-content: center;
+    border: 1px solid var(--border-strong); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  }
+  .qr-box svg { display: block; width: 200px; height: 200px; }
+  .qr-details { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .uri-chip {
+    font-family: var(--mono); font-size: 11.5px; padding: 8px 10px; border-radius: 7px;
+    background: var(--bg-code); color: #86efac; border: 1px solid var(--border-strong);
+    word-break: break-all; max-height: 76px; overflow: auto;
+  }
+  .qr-metrics { display: flex; flex-wrap: wrap; gap: 6px; font-size: 11.5px; color: var(--text-muted); }
+  .metric-pill {
+    font-family: var(--mono); font-size: 11px; padding: 2px 7px; border-radius: 6px;
+    background: var(--bg-input); border: 1px solid var(--border); color: var(--text);
+  }
+
+  .code-viewer {
+    margin: 0; padding: 14px 16px; background: var(--bg-code); color: #e2e8f0;
+    font-family: var(--mono); font-size: 12px; line-height: 1.55;
+    overflow: auto; max-height: 460px; min-height: 300px;
+    white-space: pre; tab-size: 2;
+  }
+  .yk { color: #7dd3fc; }
+  .ys { color: #86efac; }
+  .yc { color: #64748b; }
+  .yn { color: #fbbf24; }
+
+  @media (max-width: 1180px) {
+    .presets-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .workspace { grid-template-columns: minmax(0, 1fr); }
+    .output-card { position: static; }
+  }
+  @media (max-width: 720px) {
+    .presets-grid, .form-grid, .form-grid-2, .qr-stage { grid-template-columns: minmax(0, 1fr); }
+    .row-grid-lh, .row-grid-exit, .row-grid-route, .row-grid-app { grid-template-columns: minmax(0, 1fr); }
+    .brand-sub { display: none; }
+    .qr-box svg { width: 180px; height: 180px; }
+  }
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand-group">
+    <span class="brand-mark">D</span>
+    <div>
+      <div class="brand-title" id="uiTitle">Dabula Android Provisioning, QR &amp; Routing Constructor</div>
+      <div class="brand-sub" id="uiSubtitle">100% client-side dabula1: QR, dabula:// deep-link, phone_vpn YAML &amp; split-routing builder</div>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span class="status-pill valid" id="validatorPill"><span class="dot"></span><span id="validatorPillText">Valid</span></span>
+    <a class="pill-btn" href="../" id="backDocsLink">&larr; Docs</a>
+    <a class="pill-btn" href="https://nikgrebnev.github.io/dabula/constructor/" target="_blank" rel="noopener" id="coreCtorLink">Core Constructor</a>
+    <div class="seg" role="group" aria-label="Language">
+      <button type="button" data-lang="en" class="active">EN</button>
+      <button type="button" data-lang="ru">RU</button>
+    </div>
+    <button type="button" class="pill-btn" id="themeBtn">Light</button>
+  </div>
+</header>
+
+<section class="presets-section">
+  <div class="presets-head">
+    <span class="presets-label" id="presetsHeading">6 Dabula Android Scenario Presets</span>
+    <span class="card-hint" id="presetsHint">Synthetic demo data only: example-mesh, 10.100.0.0/24, 198.51.100.x, 203.0.113.x, cp.example.com</span>
+  </div>
+  <div class="presets-grid" id="presetsGrid"></div>
+</section>
+
+<main class="workspace">
+  <section class="col-left">
+    <!-- Multi-network & Device Identity -->
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title" id="netCardTitle">Networks &amp; Phone Identity (up to 8 Muxed)</span>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <span class="card-hint" id="netCountBadge">1 / 8 active</span>
+          <button type="button" class="btn-sm primary" id="addNetBtn">+ Network</button>
+        </div>
+      </div>
+      <div class="net-pills" id="netPills"></div>
+      <div class="form-grid">
+        <div class="field">
+          <label for="netName" id="lblNetName">Network Name</label>
+          <input id="netName" type="text" class="mono-in">
+        </div>
+        <div class="field">
+          <label for="deviceName" id="lblDeviceName">Phone Device Name</label>
+          <input id="deviceName" type="text" class="mono-in">
+        </div>
+        <div class="field">
+          <label for="vpnIp" id="lblVpnIp">Phone VPN IP / CIDR</label>
+          <input id="vpnIp" type="text" class="mono-in">
+        </div>
+      </div>
+      <div class="form-grid-2" style="margin-top:9px;">
+        <div class="field">
+          <label for="poolCidr" id="lblPoolCidr">Server phone_vpn.pool_cidr</label>
+          <input id="poolCidr" type="text" class="mono-in">
+        </div>
+        <div class="field">
+          <label for="certTtl" id="lblCertTtl">Default Cert TTL</label>
+          <input id="certTtl" type="text" class="mono-in">
+        </div>
+      </div>
+      <div class="toggles-row">
+        <label class="chk-pill"><input id="chkMeshDns" type="checkbox"> <span id="lblMeshDns">Local Mesh DNS (100.64.250.53)</span></label>
+        <label class="chk-pill"><input id="chkBlockNoVpn" type="checkbox"> <span id="lblBlockNoVpn">Android "Block without VPN" ON</span></label>
+        <label class="chk-pill"><input id="chkBatteryUnrestricted" type="checkbox"> <span id="lblBattery">Unrestricted Battery</span></label>
+      </div>
+    </div>
+
+    <!-- Lighthouses & Exits -->
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title" id="lhExitTitle">Lighthouses, Exits &amp; Exit Groups</span>
+        <span class="card-hint" id="lhExitHint">Encoded into dabula1: TLV &amp; Control Plane bundle</span>
+      </div>
+      <div class="sub-panel" style="margin-top:0;">
+        <div class="sub-head">
+          <span class="sub-title" id="lhSubTitle">Lighthouses</span>
+          <button type="button" class="btn-sm" id="addLhBtn">+ Lighthouse</button>
+        </div>
+        <div id="lhContainer"></div>
+      </div>
+      <div class="sub-panel">
+        <div class="sub-head">
+          <span class="sub-title" id="exSubTitle">Exit Nodes</span>
+          <button type="button" class="btn-sm" id="addExitBtn">+ Exit</button>
+        </div>
+        <div id="exContainer"></div>
+      </div>
+      <div class="sub-panel">
+        <div class="sub-head">
+          <span class="sub-title" id="egSubTitle">Exit Groups (Active Pool &amp; Synced Presets)</span>
+          <button type="button" class="btn-sm" id="addGroupBtn">+ Group</button>
+        </div>
+        <div id="egContainer"></div>
+      </div>
+    </div>
+
+    <!-- Control Plane Sync -->
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title" id="syncTitle">Control Plane Sync &amp; Renewal</span>
+        <label class="chk-pill"><input id="chkSyncEnabled" type="checkbox"> <span id="lblSyncEnabled">Enable Sync</span></label>
+      </div>
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="syncUrl" id="lblSyncUrl">Control Plane URL</label>
+          <input id="syncUrl" type="text" class="mono-in">
+        </div>
+        <div class="field">
+          <label for="syncPubKey" id="lblSyncPubKey">Ed25519 Public Key (Base64, 32 bytes)</label>
+          <input id="syncPubKey" type="text" class="mono-in">
+        </div>
+      </div>
+      <div class="form-grid-2" style="margin-top:9px;">
+        <div class="field">
+          <label for="syncNetId" id="lblSyncNetId">CP Network ID (optional)</label>
+          <input id="syncNetId" type="text" class="mono-in">
+        </div>
+        <div class="field">
+          <label for="syncNodeId" id="lblSyncNodeId">CP Node ID (optional)</label>
+          <input id="syncNodeId" type="text" class="mono-in">
+        </div>
+      </div>
+      <div class="toggles-row">
+        <label class="chk-pill"><input id="chkAutoApply" type="checkbox"> <span id="lblAutoApply">Auto-apply signed bundles (DMS 45s)</span></label>
+        <label class="chk-pill"><input id="chkAutoRenew" type="checkbox"> <span id="lblAutoRenew">In-mesh Sub-CA Auto-Renewal</span></label>
+      </div>
+    </div>
+
+    <!-- Domain Routes & Per-App Split Tunneling -->
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title" id="routingTitle">Domain Routes &amp; Per-App Split Tunneling</span>
+        <span class="card-hint" id="routingHint">Android 8+ split mode · Android 10+ (API 29+) per-app exit</span>
+      </div>
+      <div class="form-grid-2">
+        <div class="field">
+          <label for="splitMode" id="lblSplitMode">Per-App Routing Mode</label>
+          <select id="splitMode">
+            <option value="ALL">ALL (All via VPN)</option>
+            <option value="EXCLUDE_SELECTED">EXCLUDE_SELECTED (All except selected)</option>
+            <option value="INCLUDE_ONLY">INCLUDE_ONLY (Selected only / Whitelist)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="androidApi" id="lblAndroidApi">Target Android Level</label>
+          <select id="androidApi">
+            <option value="35">Android 15 (API 35) — Full UID multi-exit</option>
+            <option value="29">Android 10 (API 29) — Per-app exits supported</option>
+            <option value="26">Android 8.0 (API 26) — Split only, no custom exit</option>
+          </select>
+        </div>
+      </div>
+      <div class="sub-panel">
+        <div class="sub-head">
+          <span class="sub-title" id="appSubTitle">Synthetic Android Apps Routing Plan</span>
+        </div>
+        <div id="appsContainer"></div>
+      </div>
+      <div class="sub-panel">
+        <div class="sub-head">
+          <span class="sub-title" id="domSubTitle">Domain Routes (MeshDNS / Control Plane)</span>
+          <button type="button" class="btn-sm" id="addRouteBtn">+ Rule</button>
+        </div>
+        <div id="routesContainer"></div>
+      </div>
+    </div>
+
+    <!-- Invariant Validator -->
+    <div class="card">
+      <div class="card-head">
+        <span class="card-title" id="valTitle">Live Invariant Validator</span>
+        <span class="card-hint" id="valSummary">0 errors · 0 warnings</span>
+      </div>
+      <div class="val-list" id="valList"></div>
+    </div>
+  </section>
+
+  <section class="col-right">
+    <div class="output-card">
+      <div class="tabs-bar">
+        <div class="tabs-group" role="tablist">
+          <button type="button" class="tab-btn active" data-tab="qr" id="tabQr">QR &amp; dabula://</button>
+          <button type="button" class="tab-btn" data-tab="server" id="tabServer">phone_vpn &amp; Sub-CA</button>
+          <button type="button" class="tab-btn" data-tab="routes" id="tabRoutes">Domain &amp; CP YAML</button>
+          <button type="button" class="tab-btn" data-tab="checklist" id="tabChecklist">Android Checklist</button>
+        </div>
+      </div>
+      <div class="out-toolbar">
+        <div class="out-meta">
+          <span class="privacy-badge" id="privacyBadge">100% Client-Side &middot; Never leaves browser</span>
+          <span id="outMetaText">TLV + deflate-raw + base64url</span>
+        </div>
+        <div class="out-actions">
+          <button type="button" class="btn-sm" id="copyBtn">Copy</button>
+          <button type="button" class="btn-sm" id="copyUriBtn">Copy dabula://</button>
+          <button type="button" class="btn-sm primary" id="downloadBtn">Download</button>
+        </div>
+      </div>
+
+      <div class="qr-stage" id="qrStage">
+        <div class="qr-box" id="qrBox" aria-label="Generated QR code"></div>
+        <div class="qr-details">
+          <div style="font-weight:700;font-size:13px;" id="qrHeadline">Scannable Provisioning QR (dabula1:)</div>
+          <div class="uri-chip" id="uriPreview"></div>
+          <div class="qr-metrics" id="qrMetrics"></div>
+        </div>
+      </div>
+
+      <pre class="code-viewer" id="codeViewer"></pre>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  function escHtml(s) {
+    return String(s)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  /* =========================================================================
+     Pure-JS QR Code Generator (Byte mode, ECC Level L, Versions 1..20)
+     Zero external CDN; deterministic Reed-Solomon + mask scoring.
+     ========================================================================= */
+  const QR = (function () {
+    const EXP = new Uint8Array(512);
+    const LOG = new Uint8Array(256);
+    let x = 1;
+    for (let i = 0; i < 255; i++) {
+      EXP[i] = x;
+      LOG[x] = i;
+      x <<= 1;
+      if (x & 0x100) x ^= 0x11d;
+    }
+    for (let i = 255; i < 512; i++) EXP[i] = EXP[i - 255];
+
+    function gfMul(a, b) {
+      if (a === 0 || b === 0) return 0;
+      return EXP[LOG[a] + LOG[b]];
+    }
+
+    function rsPoly(ecLen) {
+      let p = [1];
+      for (let i = 0; i < ecLen; i++) {
+        const next = new Array(p.length + 1).fill(0);
+        const factor = EXP[i];
+        for (let j = 0; j < p.length; j++) {
+          next[j] ^= p[j];
+          next[j + 1] ^= gfMul(p[j], factor);
+        }
+        p = next;
+      }
+      return p;
+    }
+
+    function rsEncode(data, ecLen) {
+      const gen = rsPoly(ecLen);
+      const res = new Uint8Array(data.length + ecLen);
+      res.set(data);
+      for (let i = 0; i < data.length; i++) {
+        const coef = res[i];
+        if (coef !== 0) {
+          for (let j = 0; j < gen.length; j++) {
+            res[i + j] ^= gfMul(gen[j], coef);
+          }
+        }
+      }
+      return res.slice(data.length);
+    }
+
+    // [version]: [totalCodewords, ecPerBlock, g1Blocks, g1Data, g2Blocks, g2Data] (Level L)
+    const VER_L = {
+      1:  [26, 7, 1, 19, 0, 0],
+      2:  [44, 10, 1, 34, 0, 0],
+      3:  [70, 15, 1, 55, 0, 0],
+      4:  [100, 20, 1, 80, 0, 0],
+      5:  [134, 26, 1, 108, 0, 0],
+      6:  [172, 18, 2, 68, 0, 0],
+      7:  [196, 20, 2, 78, 0, 0],
+      8:  [242, 24, 2, 97, 0, 0],
+      9:  [292, 30, 2, 116, 0, 0],
+      10: [346, 18, 2, 68, 2, 69],
+      11: [404, 20, 4, 81, 0, 0],
+      12: [466, 24, 2, 92, 2, 93],
+      13: [532, 26, 4, 107, 0, 0],
+      14: [581, 30, 3, 115, 1, 116],
+      15: [655, 22, 5, 87, 1, 88],
+      16: [733, 24, 5, 98, 1, 99],
+      17: [815, 28, 1, 107, 5, 108],
+      18: [901, 30, 5, 120, 1, 121],
+      19: [991, 28, 3, 113, 4, 114],
+      20: [1085, 28, 3, 107, 5, 108],
+      21: [1156, 28, 4, 116, 4, 117],
+      22: [1258, 28, 2, 111, 7, 112],
+      23: [1364, 30, 4, 121, 5, 122],
+      24: [1474, 30, 6, 117, 4, 118],
+      25: [1588, 26, 8, 106, 4, 107],
+      26: [1706, 28, 10, 114, 2, 115],
+      27: [1828, 30, 8, 122, 4, 123],
+      28: [1921, 30, 3, 117, 10, 118],
+      29: [2051, 30, 7, 116, 7, 117],
+      30: [2185, 30, 5, 115, 10, 116]
+    };
+
+    const ALIGN = {
+      1: [], 2: [6, 18], 3: [6, 22], 4: [6, 26], 5: [6, 30], 6: [6, 34],
+      7: [6, 22, 38], 8: [6, 24, 42], 9: [6, 26, 46], 10: [6, 28, 50],
+      11: [6, 30, 54], 12: [6, 32, 58], 13: [6, 34, 62], 14: [6, 26, 46, 66],
+      15: [6, 26, 48, 70], 16: [6, 26, 50, 74], 17: [6, 30, 54, 78],
+      18: [6, 30, 56, 82], 19: [6, 30, 58, 86], 20: [6, 34, 62, 90],
+      21: [6, 28, 50, 72, 94], 22: [6, 26, 50, 74, 98], 23: [6, 30, 54, 78, 102],
+      24: [6, 28, 54, 80, 106], 25: [6, 32, 58, 84, 110], 26: [6, 30, 58, 86, 114],
+      27: [6, 34, 62, 90, 118], 28: [6, 26, 50, 74, 98, 122],
+      29: [6, 30, 54, 78, 102, 126], 30: [6, 26, 52, 78, 104, 130]
+    };
+
+    function pickVersion(byteLen) {
+      for (let v = 1; v <= 30; v++) {
+        const spec = VER_L[v];
+        const dataCap = spec[2] * spec[3] + spec[4] * spec[5];
+        const ccBits = v >= 10 ? 16 : 8;
+        const availBytes = Math.floor((dataCap * 8 - 4 - ccBits) / 8);
+        if (byteLen <= availBytes) return v;
+      }
+      return 0;
+    }
+
+    function encodeBytes(bytes) {
+      const ver = pickVersion(bytes.length);
+      if (!ver) return null;
+      const spec = VER_L[ver];
+      const ecLen = spec[1];
+      const g1b = spec[2], g1d = spec[3], g2b = spec[4], g2d = spec[5];
+      const dataCap = g1b * g1d + g2b * g2d;
+
+      const bits = [];
+      function pushBits(val, len) {
+        for (let i = len - 1; i >= 0; i--) bits.push((val >>> i) & 1);
+      }
+      pushBits(0b0100, 4); // Byte mode
+      pushBits(bytes.length, ver >= 10 ? 16 : 8);
+      for (let i = 0; i < bytes.length; i++) pushBits(bytes[i], 8);
+      const maxBits = dataCap * 8;
+      const term = Math.min(4, maxBits - bits.length);
+      for (let i = 0; i < term; i++) bits.push(0);
+      while (bits.length % 8 !== 0) bits.push(0);
+      const pads = [0xec, 0x11];
+      let pi = 0;
+      while (bits.length < maxBits) {
+        pushBits(pads[pi & 1], 8);
+        pi++;
+      }
+
+      const dataBytes = new Uint8Array(dataCap);
+      for (let i = 0; i < dataCap; i++) {
+        let b = 0;
+        for (let k = 0; k < 8; k++) b = (b << 1) | bits[i * 8 + k];
+        dataBytes[i] = b;
+      }
+
+      const blocks = [];
+      const ecs = [];
+      let off = 0;
+      for (let i = 0; i < g1b; i++) {
+        const blk = dataBytes.slice(off, off + g1d);
+        blocks.push(blk);
+        ecs.push(rsEncode(blk, ecLen));
+        off += g1d;
+      }
+      for (let i = 0; i < g2b; i++) {
+        const blk = dataBytes.slice(off, off + g2d);
+        blocks.push(blk);
+        ecs.push(rsEncode(blk, ecLen));
+        off += g2d;
+      }
+
+      const interleaved = [];
+      const maxD = Math.max(g1d, g2d);
+      for (let i = 0; i < maxD; i++) {
+        for (let b = 0; b < blocks.length; b++) {
+          if (i < blocks[b].length) interleaved.push(blocks[b][i]);
+        }
+      }
+      for (let i = 0; i < ecLen; i++) {
+        for (let b = 0; b < ecs.length; b++) interleaved.push(ecs[b][i]);
+      }
+
+      const size = ver * 4 + 17;
+      const mod = Array.from({ length: size }, () => new Int8Array(size).fill(-1));
+      const func = Array.from({ length: size }, () => new Uint8Array(size));
+
+      function setFunc(r, c, v) {
+        if (r >= 0 && r < size && c >= 0 && c < size) {
+          mod[r][c] = v;
+          func[r][c] = 1;
+        }
+      }
+
+      function drawFinder(r0, c0) {
+        for (let dr = -1; dr <= 7; dr++) {
+          for (let dc = -1; dc <= 7; dc++) {
+            const r = r0 + dr, c = c0 + dc;
+            if (r < 0 || r >= size || c < 0 || c >= size) continue;
+            const in7 = dr >= 0 && dr <= 6 && dc >= 0 && dc <= 6;
+            const dark = in7 && (dr === 0 || dr === 6 || dc === 0 || dc === 6 || (dr >= 2 && dr <= 4 && dc >= 2 && dc <= 4));
+            setFunc(r, c, dark ? 1 : 0);
+          }
+        }
+      }
+      drawFinder(0, 0);
+      drawFinder(0, size - 7);
+      drawFinder(size - 7, 0);
+
+      for (let i = 8; i < size - 8; i++) {
+        setFunc(6, i, (i & 1) === 0 ? 1 : 0);
+        setFunc(i, 6, (i & 1) === 0 ? 1 : 0);
+      }
+
+      const pos = ALIGN[ver] || [];
+      for (let i = 0; i < pos.length; i++) {
+        for (let j = 0; j < pos.length; j++) {
+          const r = pos[i], c = pos[j];
+          if (func[r][c]) continue;
+          for (let dr = -2; dr <= 2; dr++) {
+            for (let dc = -2; dc <= 2; dc++) {
+              const dark = Math.max(Math.abs(dr), Math.abs(dc)) !== 1;
+              setFunc(r + dr, c + dc, dark ? 1 : 0);
+            }
+          }
+        }
+      }
+
+      // Reserve format & version areas
+      for (let i = 0; i < 9; i++) {
+        if (i !== 6) { setFunc(8, i, 0); setFunc(i, 8, 0); }
+      }
+      for (let i = 0; i < 8; i++) {
+        setFunc(8, size - 1 - i, 0);
+        setFunc(size - 1 - i, 8, 0);
+      }
+      setFunc(size - 8, 8, 1); // dark module
+
+      if (ver >= 7) {
+        let rem = ver;
+        for (let i = 0; i < 12; i++) {
+          rem = (rem << 1) ^ ((rem >>> 11) * 0x1f25);
+        }
+        const vbits = (ver << 12) | rem;
+        for (let i = 0; i < 18; i++) {
+          const bit = (vbits >>> i) & 1;
+          const a = Math.floor(i / 3), b = i % 3;
+          setFunc(size - 11 + b, a, bit);
+          setFunc(a, size - 11 + b, bit);
+        }
+      }
+
+      // Place data bits
+      let bitIdx = 0;
+      const totalBits = interleaved.length * 8;
+      for (let right = size - 1; right >= 1; right -= 2) {
+        if (right === 6) right = 5;
+        const upward = (((size - 1 - right) >> 1) & 1) === 0;
+        for (let step = 0; step < size; step++) {
+          const r = upward ? size - 1 - step : step;
+          for (let dx = 0; dx < 2; dx++) {
+            const c = right - dx;
+            if (func[r][c]) continue;
+            let bit = 0;
+            if (bitIdx < totalBits) {
+              bit = (interleaved[bitIdx >> 3] >>> (7 - (bitIdx & 7))) & 1;
+              bitIdx++;
+            }
+            mod[r][c] = bit;
+          }
+        }
+      }
+
+      function maskCond(m, r, c) {
+        switch (m) {
+          case 0: return ((r + c) % 2) === 0;
+          case 1: return (r % 2) === 0;
+          case 2: return (c % 3) === 0;
+          case 3: return ((r + c) % 3) === 0;
+          case 4: return ((Math.floor(r / 2) + Math.floor(c / 3)) % 2) === 0;
+          case 5: return ((r * c) % 2 + (r * c) % 3) === 0;
+          case 6: return ((((r * c) % 2) + ((r * c) % 3)) % 2) === 0;
+          case 7: return ((((r + c) % 2) + ((r * c) % 3)) % 2) === 0;
+        }
+        return false;
+      }
+
+      function applyFormat(grid, m) {
+        const data = (0b01 << 3) | m; // ECC L = 01
+        let rem = data;
+        for (let i = 0; i < 10; i++) rem = (rem << 1) ^ ((rem >>> 9) * 0x537);
+        const fmt = ((data << 10) | rem) ^ 0x5412;
+        for (let i = 0; i <= 5; i++) grid[8][i] = (fmt >>> i) & 1;
+        grid[8][7] = (fmt >>> 6) & 1;
+        grid[8][8] = (fmt >>> 7) & 1;
+        grid[7][8] = (fmt >>> 8) & 1;
+        for (let i = 9; i < 15; i++) grid[14 - i][8] = (fmt >>> i) & 1;
+        for (let i = 0; i < 8; i++) grid[size - 1 - i][8] = (fmt >>> i) & 1;
+        for (let i = 8; i < 15; i++) grid[8][size - 15 + i] = (fmt >>> i) & 1;
+      }
+
+      function penalty(g) {
+        let p = 0;
+        for (let r = 0; r < size; r++) {
+          let run = 1;
+          for (let c = 1; c < size; c++) {
+            if (g[r][c] === g[r][c - 1]) { run++; if (run === 5) p += 3; else if (run > 5) p += 1; }
+            else run = 1;
+          }
+        }
+        for (let c = 0; c < size; c++) {
+          let run = 1;
+          for (let r = 1; r < size; r++) {
+            if (g[r][c] === g[r - 1][c]) { run++; if (run === 5) p += 3; else if (run > 5) p += 1; }
+            else run = 1;
+          }
+        }
+        for (let r = 0; r < size - 1; r++) {
+          for (let c = 0; c < size - 1; c++) {
+            const s = g[r][c] + g[r][c + 1] + g[r + 1][c] + g[r + 1][c + 1];
+            if (s === 0 || s === 4) p += 3;
+          }
+        }
+        return p;
+      }
+
+      let bestMask = 0, bestScore = 1e9, bestGrid = null;
+      for (let m = 0; m < 8; m++) {
+        const g = mod.map((row, r) => row.map((v, c) => func[r][c] ? v : (maskCond(m, r, c) ? (v ^ 1) : v)));
+        applyFormat(g, m);
+        const sc = penalty(g);
+        if (sc < bestScore) { bestScore = sc; bestMask = m; bestGrid = g; }
+      }
+      return { version: ver, size, grid: bestGrid, mask: bestMask };
+    }
+
+    function toSvg(text) {
+      const bytes = new TextEncoder().encode(text);
+      const q = encodeBytes(bytes);
+      if (!q) return '<svg viewBox="0 0 100 100"><text x="10" y="50" font-size="10" fill="#dc2626">Payload too large for QR</text></svg>';
+      const quiet = 4;
+      const total = q.size + quiet * 2;
+      let d = "";
+      for (let r = 0; r < q.size; r++) {
+        for (let c = 0; c < q.size; c++) {
+          if (q.grid[r][c]) {
+            d += "M" + (c + quiet) + "," + (r + quiet) + "h1v1h-1z";
+          }
+        }
+      }
+      return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ' + total + " " + total +
+        '" shape-rendering="crispEdges"><rect width="' + total + '" height="' + total +
+        '" fill="#ffffff"/><path d="' + d + '" fill="#0f172a"/></svg>';
+    }
+
+    return { toSvg, pickVersion };
+  })();
+
+  /* =========================================================================
+     dabula1: TLV + Raw-Deflate + Base64URL Encoder (matches phone_profile.go)
+     ========================================================================= */
+  function uvarint(n) {
+    const out = [];
+    let v = n >>> 0;
+    while (v >= 0x80) { out.push((v & 0x7f) | 0x80); v >>>= 7; }
+    out.push(v);
+    return out;
+  }
+
+  function pushTLV(buf, tag, bytes) {
+    buf.push(tag & 0xff);
+    for (const b of uvarint(bytes.length)) buf.push(b);
+    for (let i = 0; i < bytes.length; i++) buf.push(bytes[i] & 0xff);
+  }
+
+  function parseIpv4Bytes(ipStr) {
+    const clean = String(ipStr || "").trim().split("/")[0];
+    const parts = clean.split(".");
+    if (parts.length !== 4) return null;
+    const nums = parts.map((p) => (/^\d{1,3}$/.test(p) ? Number(p) : -1));
+    if (nums.some((n) => n < 0 || n > 255)) return null;
+    return nums;
+  }
+
+  function parseCidr(cidrStr) {
+    const parts = String(cidrStr || "").trim().split("/");
+    if (parts.length !== 2) return null;
+    const ip = parseIpv4Bytes(parts[0]);
+    const bits = Number(parts[1]);
+    if (!ip || !Number.isInteger(bits) || bits < 1 || bits > 32) return null;
+    return { ip, bits };
+  }
+
+  function strBytes(s) {
+    return Array.from(new TextEncoder().encode(String(s || "")));
+  }
+
+  function demoCertBytes(seed) {
+    // Deterministic compact synthetic TLV cert marker (not a real cryptographic key)
+    const raw = strBytes("DEMO-CERT-" + seed);
+    const out = [1]; // cert.Version1
+    for (let i = 0; i < 32; i++) out.push(raw[i % raw.length] ^ ((i * 17) & 0xff));
+    return out;
+  }
+
+  function deflateRawStored(bytes) {
+    // Valid RFC 1951 raw DEFLATE stream (stored block BFINAL=1, BTYPE=00)
+    const chunks = [];
+    let off = 0;
+    while (off < bytes.length || bytes.length === 0) {
+      const len = Math.min(65535, bytes.length - off);
+      const isLast = (off + len >= bytes.length) ? 1 : 0;
+      const nlen = (~len) & 0xffff;
+      chunks.push(isLast, len & 0xff, (len >>> 8) & 0xff, nlen & 0xff, (nlen >>> 8) & 0xff);
+      for (let i = 0; i < len; i++) chunks.push(bytes[off + i]);
+      off += len;
+      if (bytes.length === 0) break;
+    }
+    return new Uint8Array(chunks);
+  }
+
+  function toBase64Url(u8) {
+    let bin = "";
+    for (let i = 0; i < u8.length; i++) bin += String.fromCharCode(u8[i]);
+    return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+
+  function encodeDabula1(net) {
+    const tlv = [];
+    pushTLV(tlv, 0x01, [1]); // ppTagVersion = 1
+    pushTLV(tlv, 0x02, strBytes(net.deviceName || "phone-alice"));
+    const pfx = parseCidr(net.vpnIp) || { ip: [10, 100, 0, 201], bits: 24 };
+    pushTLV(tlv, 0x03, [4, pfx.ip[0], pfx.ip[1], pfx.ip[2], pfx.ip[3], pfx.bits]);
+    pushTLV(tlv, 0x04, demoCertBytes("root-" + net.name));
+    pushTLV(tlv, 0x05, demoCertBytes("subca-" + net.name));
+    pushTLV(tlv, 0x06, demoCertBytes("phone-" + net.deviceName));
+    pushTLV(tlv, 0x07, [1, ...demoCertBytes("key-" + net.deviceName).slice(1)]);
+
+    for (const lh of net.lighthouses) {
+      const ip = parseIpv4Bytes(lh.vpnIp);
+      if (!ip) continue;
+      const eps = (lh.endpoints || "").split(",").map((s) => s.trim()).filter(Boolean);
+      const validEps = [];
+      for (const ep of eps) {
+        const idx = ep.lastIndexOf(":");
+        if (idx <= 0) continue;
+        const epIp = parseIpv4Bytes(ep.slice(0, idx));
+        const port = Number(ep.slice(idx + 1));
+        if (epIp && port >= 1 && port <= 65535) validEps.push({ ip: epIp, port });
+      }
+      const b = [4, ip[0], ip[1], ip[2], ip[3], validEps.length];
+      for (const ep of validEps) {
+        b.push(4, ep.ip[0], ep.ip[1], ep.ip[2], ep.ip[3], (ep.port >>> 8) & 0xff, ep.port & 0xff);
+      }
+      const nm = strBytes(lh.name || "lh");
+      b.push(nm.length & 0xff, ...nm);
+      pushTLV(tlv, 0x08, b);
+    }
+
+    for (const ex of net.exits) {
+      const ip = parseIpv4Bytes(ex.vpnIp);
+      if (!ip) continue;
+      const nm = strBytes(ex.name || "exit");
+      pushTLV(tlv, 0x09, [4, ip[0], ip[1], ip[2], ip[3], nm.length & 0xff, ...nm]);
+    }
+
+    const rawDeflate = deflateRawStored(new Uint8Array(tlv));
+    return { token: "dabula1:" + toBase64Url(rawDeflate), tlvBytes: tlv.length, deflatedBytes: rawDeflate.length };
+  }
+
+  /* =========================================================================
+     6 Scenario Presets (100% synthetic demo data)
+     ========================================================================= */
+  const DEMO_PUBKEY = "MDEyMzQ1Njc4OWFiY2RlZjAxMjM0NTY3ODlhYmNkZWY="; // 32 bytes base64
+
+  function baseApps() {
+    return [
+      { pkg: "org.example.browser", name: "Browser", mode: "default", exitIp: "" },
+      { pkg: "org.example.messenger", name: "Messenger", mode: "default", exitIp: "" },
+      { pkg: "org.example.bank", name: "Bank App", mode: "direct", exitIp: "" },
+      { pkg: "org.example.workssh", name: "Work SSH", mode: "custom", exitIp: "10.100.0.2" },
+      { pkg: "org.example.video", name: "Video Stream", mode: "custom", exitIp: "10.100.0.3" },
+      { pkg: "org.example.maps", name: "Maps", mode: "direct", exitIp: "" }
+    ];
+  }
+
+  const PRESETS = [
+    {
+      id: "personal",
+      tag: "QR + Failover",
+      en: { title: "1. Personal Phone VPN", desc: "1 network + EU/US exits, Auto (Fastest) failover" },
+      ru: { title: "1. Личный VPN на телефон", desc: "1 сеть + выходы EU/US, авто-переключение (Fastest)" },
+      build: () => ({
+        activeNetIdx: 0,
+        meshDns: true,
+        blockNoVpn: false,
+        batteryUnrestricted: true,
+        splitMode: "ALL",
+        androidApi: "35",
+        apps: [
+          { pkg: "org.example.browser", name: "Browser", mode: "default", exitIp: "" },
+          { pkg: "org.example.messenger", name: "Messenger", mode: "default", exitIp: "" },
+          { pkg: "org.example.bank", name: "Bank App", mode: "default", exitIp: "" },
+          { pkg: "org.example.workssh", name: "Work SSH", mode: "default", exitIp: "" },
+          { pkg: "org.example.video", name: "Video Stream", mode: "default", exitIp: "" },
+          { pkg: "org.example.maps", name: "Maps", mode: "default", exitIp: "" }
+        ],
+        networks: [{
+          name: "example-mesh",
+          deviceName: "phone-alice",
+          vpnIp: "10.100.0.201/24",
+          poolCidr: "10.100.0.128/25",
+          certTtl: "8760h",
+          lighthouses: [
+            { name: "eu-fi-1", vpnIp: "10.100.0.1", endpoints: "198.51.100.10:4242" }
+          ],
+          exits: [
+            { name: "eu-fi-1", vpnIp: "10.100.0.1", region: "FI · Helsinki" },
+            { name: "de-fra-1", vpnIp: "10.100.0.2", region: "DE · Frankfurt" },
+            { name: "us-nyc-1", vpnIp: "10.100.0.3", region: "US · New York" }
+          ],
+          exitGroups: [
+            { id: "eu-fast", label: "EU Fast", exits: "10.100.0.1, 10.100.0.2" },
+            { id: "us-stream", label: "US Exit", exits: "10.100.0.3" }
+          ],
+          sync: { enabled: false, url: "https://cp.example.com", pubKey: DEMO_PUBKEY, netId: "example-mesh", nodeId: "phone-alice", autoApply: true, autoRenew: true },
+          domainRoutes: [
+            { pattern: "*.mesh", mode: "direct", target: "" }
+          ]
+        }]
+      })
+    },
+    {
+      id: "travel",
+      tag: "Anti-DPI + DNS",
+      en: { title: "2. Travel / Anti-DPI Setup", desc: "Multi-exit + 100.64.250.53 MeshDNS + domain split" },
+      ru: { title: "2. Путешествия / Anti-DPI", desc: "Несколько выходов + MeshDNS 100.64.250.53 + домены" },
+      build: () => ({
+        activeNetIdx: 0,
+        meshDns: true,
+        blockNoVpn: false,
+        batteryUnrestricted: true,
+        splitMode: "ALL",
+        androidApi: "35",
+        apps: baseApps().map((a) => a.pkg === "org.example.bank" ? { ...a, mode: "direct" } : { ...a, mode: "default", exitIp: "" }),
+        networks: [{
+          name: "example-mesh",
+          deviceName: "phone-alice",
+          vpnIp: "10.100.0.201/24",
+          poolCidr: "10.100.0.128/25",
+          certTtl: "8760h",
+          lighthouses: [
+            { name: "eu-fi-1", vpnIp: "10.100.0.1", endpoints: "198.51.100.10:4242, 198.51.100.10:4443" },
+            { name: "de-fra-1", vpnIp: "10.100.0.2", endpoints: "198.51.100.20:4242" }
+          ],
+          exits: [
+            { name: "eu-fi-1", vpnIp: "10.100.0.1", region: "FI · Direct" },
+            { name: "de-fra-1", vpnIp: "10.100.0.2", region: "DE · Relay" },
+            { name: "us-nyc-1", vpnIp: "10.100.0.3", region: "US · Relay" }
+          ],
+          exitGroups: [
+            { id: "eu-fast", label: "EU Anti-DPI", exits: "10.100.0.1, 10.100.0.2" },
+            { id: "us-stream", label: "US Pool", exits: "10.100.0.3" }
+          ],
+          sync: { enabled: true, url: "https://cp.example.com", pubKey: DEMO_PUBKEY, netId: "example-mesh", nodeId: "phone-alice", autoApply: true, autoRenew: true },
+          domainRoutes: [
+            { pattern: "*.mesh", mode: "direct", target: "" },
+            { pattern: "*.internal.example.com", mode: "exit_group", target: "eu-fast" },
+            { pattern: "*.stream.example.org", mode: "exit_ip", target: "10.100.0.3" }
+          ]
+        }]
+      })
+    },
+    {
+      id: "split",
+      tag: "Per-App API 29+",
+      en: { title: "3. Per-App Split Tunneling", desc: "Banking Direct + Work SSH via de-fra-1 (API 29+)" },
+      ru: { title: "3. Раздельное туннелирование", desc: "Банк напрямую + Work SSH через de-fra-1 (API 29+)" },
+      build: () => ({
+        activeNetIdx: 0,
+        meshDns: true,
+        blockNoVpn: false,
+        batteryUnrestricted: true,
+        splitMode: "EXCLUDE_SELECTED",
+        androidApi: "35",
+        apps: baseApps(),
+        networks: [{
+          name: "example-mesh",
+          deviceName: "phone-alice",
+          vpnIp: "10.100.0.201/24",
+          poolCidr: "10.100.0.128/25",
+          certTtl: "8760h",
+          lighthouses: [
+            { name: "eu-fi-1", vpnIp: "10.100.0.1", endpoints: "198.51.100.10:4242" }
+          ],
+          exits: [
+            { name: "eu-fi-1", vpnIp: "10.100.0.1", region: "FI · Default" },
+            { name: "de-fra-1", vpnIp: "10.100.0.2", region: "DE · Work" },
+            { name: "us-nyc-1", vpnIp: "10.100.0.3", region: "US · Media" }
+          ],
+          exitGroups: [
+            { id: "work-eu", label: "Work EU", exits: "10.100.0.2" },
+            { id: "eu-fast", label: "EU Fast", exits: "10.100.0.1, 10.100.0.2" }
+          ],
+          sync: { enabled: false, url: "https://cp.example.com", pubKey: DEMO_PUBKEY, netId: "example-mesh", nodeId: "phone-alice", autoApply: true, autoRenew: true },
+          domainRoutes: [
+            { pattern: "*.bank.example.net", mode: "direct", target: "" },
+            { pattern: "*.corp.example.com", mode: "exit_ip", target: "10.100.0.2" }
+          ]
+        }]
+      })
+    },
+    {
+      id: "multinet",
+      tag: "2 / 8 Mux",
+      en: { title: "4. Multi-Network Power User", desc: "Work + Personal muxed concurrently (up to 8 max)" },
+      ru: { title: "4. Мультисеть (Work + Personal)", desc: "2 одновременные сети в одном TUN (до 8 сетей)" },
+      build: () => ({
+        activeNetIdx: 0,
+        meshDns: true,
+        blockNoVpn: false,
+        batteryUnrestricted: true,
+        splitMode: "EXCLUDE_SELECTED",
+        androidApi: "35",
+        apps: baseApps(),
+        networks: [
+          {
+            name: "example-mesh",
+            deviceName: "phone-alice",
+            vpnIp: "10.100.0.201/24",
+            poolCidr: "10.100.0.128/25",
+            certTtl: "8760h",
+            lighthouses: [{ name: "eu-fi-1", vpnIp: "10.100.0.1", endpoints: "198.51.100.10:4242" }],
+            exits: [
+              { name: "eu-fi-1", vpnIp: "10.100.0.1", region: "FI" },
+              { name: "us-nyc-1", vpnIp: "10.100.0.3", region: "US" }
+            ],
+            exitGroups: [{ id: "eu-fast", label: "Personal EU", exits: "10.100.0.1" }],
+            sync: { enabled: true, url: "https://cp.example.com", pubKey: DEMO_PUBKEY, netId: "example-mesh", nodeId: "phone-alice", autoApply: true, autoRenew: true },
+            domainRoutes: [{ pattern: "*.mesh", mode: "direct", target: "" }]
+          },
+          {
+            name: "work-mesh",
+            deviceName: "phone-alice-work",
+            vpnIp: "10.101.0.45/24",
+            poolCidr: "10.101.0.0/25",
+            certTtl: "4380h",
+            lighthouses: [{ name: "de-fra-1", vpnIp: "10.101.0.2", endpoints: "198.51.100.20:4242" }],
+            exits: [{ name: "de-fra-1", vpnIp: "10.101.0.2", region: "DE · Corp" }],
+            exitGroups: [{ id: "corp-gw", label: "Corp Gateway", exits: "10.101.0.2" }],
+            sync: { enabled: true, url: "https://cp.example.com", pubKey: DEMO_PUBKEY, netId: "work-mesh", nodeId: "phone-alice-work", autoApply: false, autoRenew: true },
+            domainRoutes: [{ pattern: "*.internal.example.com", mode: "exit_group", target: "corp-gw" }]
+          }
+        ]
+      })
+    },
+    {
+      id: "cpfleet",
+      tag: "Live Sync",
+      en: { title: "5. Control Plane Managed Fleet", desc: "Signed sync_agent bundles, exit groups & auto-renewal" },
+      ru: { title: "5. Флот под Control Plane", desc: "Подписанный sync_agent, группы выходов и авто-обновление" },
+      build: () => ({
+        activeNetIdx: 0,
+        meshDns: true,
+        blockNoVpn: false,
+        batteryUnrestricted: true,
+        splitMode: "ALL",
+        androidApi: "35",
+        apps: baseApps().map((a) => ({ ...a, mode: "default", exitIp: "" })),
+        networks: [{
+          name: "example-mesh",
+          deviceName: "phone-alice",
+          vpnIp: "10.100.0.201/24",
+          poolCidr: "10.100.0.128/25",
+          certTtl: "2160h",
+          lighthouses: [
+            { name: "eu-fi-1", vpnIp: "10.100.0.1", endpoints: "198.51.100.10:4242" },
+            { name: "us-nyc-1", vpnIp: "10.100.0.3", endpoints: "203.0.113.30:4242" }
+          ],
+          exits: [
+            { name: "eu-fi-1", vpnIp: "10.100.0.1", region: "FI" },
+            { name: "de-fra-1", vpnIp: "10.100.0.2", region: "DE" },
+            { name: "us-nyc-1", vpnIp: "10.100.0.3", region: "US" }
+          ],
+          exitGroups: [
+            { id: "eu-core", label: "EU Core", exits: "10.100.0.1, 10.100.0.2" },
+            { id: "us-edge", label: "US Edge", exits: "10.100.0.3" }
+          ],
+          sync: { enabled: true, url: "https://cp.example.com", pubKey: DEMO_PUBKEY, netId: "example-mesh", nodeId: "phone-alice", autoApply: true, autoRenew: true },
+          domainRoutes: [
+            { pattern: "*.mesh", mode: "direct", target: "" },
+            { pattern: "*.internal.example.com", mode: "exit_group", target: "eu-core" }
+          ]
+        }]
+      })
+    },
+    {
+      id: "subca",
+      tag: "phone_vpn YAML",
+      en: { title: "6. Server Sub-CA Phone Issuer", desc: "phone_vpn YAML + nebula-cert sign-subca offline root CA" },
+      ru: { title: "6. Серверный Sub-CA для телефонов", desc: "YAML phone_vpn + nebula-cert sign-subca без root-ключа" },
+      build: () => ({
+        activeNetIdx: 0,
+        meshDns: true,
+        blockNoVpn: false,
+        batteryUnrestricted: true,
+        splitMode: "ALL",
+        androidApi: "35",
+        apps: baseApps().map((a) => ({ ...a, mode: "default", exitIp: "" })),
+        networks: [{
+          name: "example-mesh",
+          deviceName: "phone-alice",
+          vpnIp: "10.100.0.201/24",
+          poolCidr: "10.100.0.128/25",
+          certTtl: "8760h",
+          lighthouses: [
+            { name: "eu-fi-1", vpnIp: "10.100.0.1", endpoints: "198.51.100.10:4242" }
+          ],
+          exits: [
+            { name: "eu-fi-1", vpnIp: "10.100.0.1", region: "FI" },
+            { name: "de-fra-1", vpnIp: "10.100.0.2", region: "DE" },
+            { name: "us-nyc-1", vpnIp: "10.100.0.3", region: "US" }
+          ],
+          exitGroups: [
+            { id: "eu-fast", label: "EU Fast", exits: "10.100.0.1, 10.100.0.2" }
+          ],
+          sync: { enabled: true, url: "https://cp.example.com", pubKey: DEMO_PUBKEY, netId: "example-mesh", nodeId: "phone-alice", autoApply: false, autoRenew: true },
+          domainRoutes: [
+            { pattern: "*.mesh", mode: "direct", target: "" }
+          ]
+        }]
+      })
+    }
+  ];
+
+  const I18N = {
+    en: {
+      title: "Dabula Android Provisioning, QR & Routing Constructor",
+      subtitle: "100% client-side dabula1: QR, dabula:// deep-link, phone_vpn YAML & split-routing builder",
+      back: "← Docs",
+      coreCtor: "Core Constructor",
+      themeDark: "Dark",
+      themeLight: "Light",
+      presetsHeading: "6 Dabula Android Scenario Presets",
+      presetsHint: "Synthetic demo data only: example-mesh, 10.100.0.0/24, 198.51.100.x, 203.0.113.x, cp.example.com",
+      netCardTitle: "Networks & Phone Identity (up to 8 Muxed)",
+      netCount: "{n} / 8 active",
+      addNet: "+ Network",
+      lblNetName: "Network Name",
+      lblDeviceName: "Phone Device Name",
+      lblVpnIp: "Phone VPN IP / CIDR",
+      lblPoolCidr: "Server phone_vpn.pool_cidr",
+      lblCertTtl: "Default Cert TTL",
+      lblMeshDns: "Local Mesh DNS (100.64.250.53)",
+      lblBlockNoVpn: 'Android "Block without VPN" ON',
+      lblBattery: "Unrestricted Battery",
+      lhExitTitle: "Lighthouses, Exits & Exit Groups",
+      lhExitHint: "Encoded into dabula1: TLV & Control Plane bundle",
+      lhSubTitle: "Lighthouses",
+      exSubTitle: "Exit Nodes",
+      egSubTitle: "Exit Groups (Active Pool & Synced Presets)",
+      addLh: "+ Lighthouse",
+      addExit: "+ Exit",
+      addGroup: "+ Group",
+      syncTitle: "Control Plane Sync & Renewal",
+      lblSyncEnabled: "Enable Sync",
+      lblSyncUrl: "Control Plane URL",
+      lblSyncPubKey: "Ed25519 Public Key (Base64, 32 bytes)",
+      lblSyncNetId: "CP Network ID (optional)",
+      lblSyncNodeId: "CP Node ID (optional)",
+      lblAutoApply: "Auto-apply signed bundles (DMS 45s)",
+      lblAutoRenew: "In-mesh Sub-CA Auto-Renewal",
+      routingTitle: "Domain Routes & Per-App Split Tunneling",
+      routingHint: "Android 8+ split mode · Android 10+ (API 29+) per-app exit",
+      lblSplitMode: "Per-App Routing Mode",
+      lblAndroidApi: "Target Android Level",
+      appSubTitle: "Synthetic Android Apps Routing Plan",
+      domSubTitle: "Domain Routes (MeshDNS / Control Plane)",
+      addRoute: "+ Rule",
+      valTitle: "Live Invariant Validator",
+      valSummary: "{err} errors · {warn} warnings",
+      tabQr: "QR & dabula://",
+      tabServer: "phone_vpn & Sub-CA",
+      tabRoutes: "Domain & CP YAML",
+      tabChecklist: "Android Checklist",
+      privacyBadge: "100% Client-Side · Never leaves browser",
+      qrHeadline: "Scannable Provisioning QR (dabula1:)",
+      copy: "Copy",
+      copied: "Copied",
+      copyUri: "Copy dabula://",
+      download: "Download",
+      valid: "Valid",
+      warnings: "Warnings",
+      errors: "Errors",
+      primary: "PRIMARY",
+      delNet: "Remove",
+      allOk: "All Dabula Android & QR provisioning invariants pass.",
+      errMaxNets: "Maximum 8 concurrent muxed networks supported by Dabula Android.",
+      errVpnIp: "Invalid phone VPN IP/CIDR on network \"{net}\" (expected e.g. 10.100.0.201/24).",
+      errPoolCidr: "Invalid phone_vpn.pool_cidr on network \"{net}\".",
+      errLhIp: "Lighthouse \"{lh}\" has invalid overlay IP.",
+      errLhEp: "Lighthouse \"{lh}\" needs valid host:port endpoint(s) (e.g. 198.51.100.10:4242).",
+      errExitIp: "Exit \"{ex}\" has invalid overlay IP.",
+      errQrSize: "Encoded dabula1: payload ({bytes} B) exceeds QR Byte limit (2953 B).",
+      errSyncUrl: "Control Plane URL must use http:// or https:// with a valid host.",
+      errSyncKey: "Ed25519 public key must decode to exactly 32 bytes in base64.",
+      errDomPat: "Invalid domain route pattern: \"{pat}\".",
+      warnBlockNoVpn: "Android \"Block connections without VPN\" conflicts with split-app bypasses or direct domain routes — keep it OFF so excluded apps/routes work.",
+      warnApi26: "Per-app custom exits require Android 10+ (API 29+). On API 26–28, custom exit rules fall back to default VPN.",
+      warnIncludeEmpty: "\"Selected only\" (Whitelist) has 0 VPN apps selected; own app stays excluded until apps are checked."
+    },
+    ru: {
+      title: "Конструктор профилей, QR и маршрутизации Dabula Android",
+      subtitle: "100% локально в браузере: dabula1: QR, ссылка dabula://, YAML phone_vpn и split-правила",
+      back: "← Документация",
+      coreCtor: "Конструктор Core",
+      themeDark: "Тёмная",
+      themeLight: "Светлая",
+      presetsHeading: "6 готовых сценариев для Dabula Android",
+      presetsHint: "Только синтетические демо-данные: example-mesh, 10.100.0.0/24, 198.51.100.x, 203.0.113.x, cp.example.com",
+      netCardTitle: "Сети и профиль телефона (до 8 одновременно)",
+      netCount: "Активно: {n} / 8",
+      addNet: "+ Сеть",
+      lblNetName: "Название сети",
+      lblDeviceName: "Имя устройства (серт)",
+      lblVpnIp: "VPN IP / CIDR телефона",
+      lblPoolCidr: "Серверный phone_vpn.pool_cidr",
+      lblCertTtl: "TTL сертификата",
+      lblMeshDns: "Локальный Mesh DNS (100.64.250.53)",
+      lblBlockNoVpn: "Включено «Блокировать без VPN»",
+      lblBattery: "Батарея: без ограничений",
+      lhExitTitle: "Маяки, выходные узлы и группы выходов",
+      lhExitHint: "Кодируются в dabula1: TLV и бандл Control Plane",
+      lhSubTitle: "Маяки (Lighthouses)",
+      exSubTitle: "Выходные узлы (Exits)",
+      egSubTitle: "Группы выходов (пул и пресеты)",
+      addLh: "+ Маяк",
+      addExit: "+ Выход",
+      addGroup: "+ Группа",
+      syncTitle: "Синхронизация Control Plane и авто-продление",
+      lblSyncEnabled: "Включить синхронизацию",
+      lblSyncUrl: "URL Control Plane",
+      lblSyncPubKey: "Публичный ключ Ed25519 (Base64, 32 байта)",
+      lblSyncNetId: "ID сети в CP (опц.)",
+      lblSyncNodeId: "ID узла в CP (опц.)",
+      lblAutoApply: "Авто-применение (DMS 45с)",
+      lblAutoRenew: "Авто-обновление Sub-CA",
+      routingTitle: "Правила доменов и split по приложениям",
+      routingHint: "Android 8+ split-режим · Android 10+ (API 29+) свой выход на приложение",
+      lblSplitMode: "Режим маршрутизации приложений",
+      lblAndroidApi: "Целевой Android API",
+      appSubTitle: "План маршрутизации приложений",
+      domSubTitle: "Правила доменов (MeshDNS / Control Plane)",
+      addRoute: "+ Правило",
+      valTitle: "Проверка инвариантов в реальном времени",
+      valSummary: "Ошибок: {err} · Предупр.: {warn}",
+      tabQr: "QR и dabula://",
+      tabServer: "phone_vpn и Sub-CA",
+      tabRoutes: "Домены и CP YAML",
+      tabChecklist: "Чеклист Android",
+      privacyBadge: "100% в браузере · Данные никуда не уходят",
+      qrHeadline: "Сканируемый QR-профиль (dabula1:)",
+      copy: "Копировать",
+      copied: "Скопировано",
+      copyUri: "Копировать dabula://",
+      download: "Скачать",
+      valid: "Валидно",
+      warnings: "Предупреждения",
+      errors: "Ошибки",
+      primary: "ОСНОВНАЯ",
+      delNet: "Удалить",
+      allOk: "Все инварианты Dabula Android и QR-провижининга выполнены.",
+      errMaxNets: "Dabula Android поддерживает максимум 8 одновременных сетей.",
+      errVpnIp: "Некорректный VPN IP/CIDR в сети «{net}» (напр. 10.100.0.201/24).",
+      errPoolCidr: "Некорректный phone_vpn.pool_cidr в сети «{net}».",
+      errLhIp: "У маяка «{lh}» некорректный overlay IP.",
+      errLhEp: "Маяку «{lh}» нужен корректный адрес host:port (напр. 198.51.100.10:4242).",
+      errExitIp: "У выхода «{ex}» некорректный overlay IP.",
+      errQrSize: "Размер dabula1: ({bytes} Б) превышает лимит QR-кода (2953 Б).",
+      errSyncUrl: "URL Control Plane должен начинаться с http:// или https://.",
+      errSyncKey: "Публичный ключ Ed25519 должен декодироваться ровно в 32 байта base64.",
+      errDomPat: "Некорректная маска домена: «{pat}».",
+      warnBlockNoVpn: "Настройка Android «Блокировать без VPN» ломает обход для выбранных приложений и direct-маршруты доменов — держите её ВЫКЛ.",
+      warnApi26: "Отдельный exit для приложения требует Android 10+ (API 29+). На API 26–28 используется выход по умолчанию.",
+      warnIncludeEmpty: "В режиме «Только выбранные» не отмечено ни одного VPN-приложения; пакет Dabula остаётся исключён."
+    }
+  };
+
+  let state = {
+    lang: new URLSearchParams(location.search).get("lang") === "ru" ? "ru" : "en",
+    theme: localStorage.getItem("dabula_android_ctor_theme") || "dark",
+    presetId: "personal",
+    activeTab: "qr",
+    data: PRESETS[0].build()
+  };
+
+  function tr(key, vars) {
+    let s = (I18N[state.lang] && I18N[state.lang][key]) || I18N.en[key] || key;
+    if (vars) {
+      for (const [k, v] of Object.entries(vars)) s = s.split("{" + k + "}").join(String(v));
+    }
+    return s;
+  }
+
+  function curNet() {
+    if (state.data.activeNetIdx >= state.data.networks.length) state.data.activeNetIdx = 0;
+    return state.data.networks[state.data.activeNetIdx];
+  }
+
+  function isValidEndpoint(ep) {
+    const idx = ep.lastIndexOf(":");
+    if (idx <= 0) return false;
+    const host = ep.slice(0, idx).trim();
+    const port = Number(ep.slice(idx + 1).trim());
+    if (!host || !Number.isInteger(port) || port < 1 || port > 65535) return false;
+    return /^(\d{1,3}\.){3}\d{1,3}$/.test(host) ? Boolean(parseIpv4Bytes(host)) : /^[a-z0-9.-]+$/i.test(host);
+  }
+
+  function isValidDomainPattern(raw) {
+    const clean = String(raw || "").trim().toLowerCase().replace(/\.+$/, "");
+    if (!clean || clean.length > 253 || /[\s/:?#]/.test(clean)) return false;
+    const body = clean.startsWith("*.") ? clean.slice(2) : (clean.startsWith(".") ? clean.slice(1) : clean);
+    if (!body || body.includes("*")) return false;
+    const labels = body.split(".");
+    return labels.every((l) => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(l));
+  }
+
+  function isValidBase64_32(raw) {
+    try {
+      const bin = atob(String(raw || "").trim());
+      return bin.length === 32;
+    } catch (_e) {
+      return false;
+    }
+  }
+
+  function validateAll(encoded) {
+    const errors = [];
+    const warnings = [];
+    const d = state.data;
+
+    if (d.networks.length > 8) errors.push(tr("errMaxNets"));
+
+    for (const net of d.networks) {
+      if (!parseCidr(net.vpnIp)) errors.push(tr("errVpnIp", { net: net.name }));
+      if (!parseCidr(net.poolCidr)) errors.push(tr("errPoolCidr", { net: net.name }));
+      for (const lh of net.lighthouses) {
+        if (!parseIpv4Bytes(lh.vpnIp)) errors.push(tr("errLhIp", { lh: lh.name || "?" }));
+        const eps = String(lh.endpoints || "").split(",").map((s) => s.trim()).filter(Boolean);
+        if (!eps.length || eps.some((e) => !isValidEndpoint(e))) errors.push(tr("errLhEp", { lh: lh.name || "?" }));
+      }
+      for (const ex of net.exits) {
+        if (!parseIpv4Bytes(ex.vpnIp)) errors.push(tr("errExitIp", { ex: ex.name || "?" }));
+      }
+      if (net.sync.enabled) {
+        if (!/^https?:\/\/[^/\s]+/i.test(net.sync.url.trim())) errors.push(tr("errSyncUrl"));
+        if (!isValidBase64_32(net.sync.pubKey)) errors.push(tr("errSyncKey"));
+      }
+      for (const r of net.domainRoutes) {
+        if (!isValidDomainPattern(r.pattern)) errors.push(tr("errDomPat", { pat: r.pattern }));
+      }
+    }
+
+    if (encoded.token.length > 2953) errors.push(tr("errQrSize", { bytes: encoded.token.length }));
+
+    const hasDirectApp = d.apps.some((a) => a.mode === "direct");
+    const hasDirectDomain = curNet().domainRoutes.some((r) => r.mode === "direct");
+    if (d.blockNoVpn && (d.splitMode !== "ALL" || hasDirectApp || hasDirectDomain)) {
+      warnings.push(tr("warnBlockNoVpn"));
+    }
+    if (d.androidApi === "26" && d.apps.some((a) => a.mode === "custom")) {
+      warnings.push(tr("warnApi26"));
+    }
+    if (d.splitMode === "INCLUDE_ONLY" && !d.apps.some((a) => a.mode === "default" || a.mode === "custom")) {
+      warnings.push(tr("warnIncludeEmpty"));
+    }
+
+    return { errors, warnings };
+  }
+
+  /* =========================================================================
+     Output Generators
+     ========================================================================= */
+  function buildOutputs(encoded) {
+    const net = curNet();
+    const d = state.data;
+    const deepLink = "dabula://import?p=" + encoded.token;
+    const vpnIpOnly = (net.vpnIp || "").split("/")[0];
+
+    const profileSummary = {
+      version: 1,
+      name: net.deviceName,
+      vpn_ip: vpnIpOnly,
+      issuer: "phone-subca (" + net.name + ")",
+      lighthouses: net.lighthouses.map((l) => l.vpnIp),
+      exits: net.exits.map((e) => ({ ip: e.vpnIp, name: e.name })),
+      sync: net.sync.enabled ? {
+        control_plane_url: net.sync.url,
+        control_plane_public_key: net.sync.pubKey,
+        cp_network_id: net.sync.netId,
+        cp_node_id: net.sync.nodeId,
+        auto_apply: net.sync.autoApply,
+        auto_renew: net.sync.autoRenew
+      } : null,
+      mesh_dns_enabled: d.meshDns,
+      split_mode: d.splitMode
+    };
+
+    const tabQr = [
+      "# Dabula Android Provisioning Payload (TLV + deflate-raw + base64url)",
+      "# Matches DeepLinkParser.kt & QrPayloadMatcher.kt",
+      "",
+      "dabula1_token: " + encoded.token,
+      "",
+      "deep_link_uri: " + deepLink,
+      "",
+      "# Decoded ProfileSummary & NetworkSyncConfig preview:",
+      JSON.stringify(profileSummary, null, 2)
+    ].join("\n");
+
+    const serverYaml = [
+      "# Server-side phone_vpn & Sub-CA configuration for " + net.name,
+      "# See examples/scenarios/07-phone-vpn-subca/phone-issuer.yml",
+      "",
+      "pki:",
+      "  ca: /etc/nebula/ca-bundle.crt",
+      "  cert: /etc/nebula/issuer-workstation.crt",
+      "  key: /etc/nebula/issuer-workstation.key",
+      "",
+      "static_host_map:",
+      ...net.lighthouses.map((l) => '  "' + l.vpnIp + '": [' + l.endpoints.split(",").map((e) => '"' + e.trim() + '"').join(", ") + "]"),
+      "",
+      "phone_vpn:",
+      "  enabled: true",
+      "  state_file: /var/lib/dabula/phones.json",
+      "  issuer_cert: /etc/nebula/phone-subca.crt",
+      "  issuer_key: /etc/nebula/phone-subca.key",
+      "  root_ca_cert: /etc/nebula/ca.crt",
+      '  pool_cidr: "' + net.poolCidr + '"',
+      "  default_ttl: " + net.certTtl,
+      "  admin_groups:",
+      '    - "phone-admins"',
+      "  exits:",
+      ...net.exits.map((e) => '    - "' + e.vpnIp + '" # ' + e.name),
+      "",
+      "# 1) Generate constrained Sub-CA (keep ca.key offline):",
+      "nebula-cert sign-subca \\",
+      "  -ca-crt /etc/nebula/ca.crt -ca-key /etc/nebula/ca.key \\",
+      '  -name "phone-subca" \\',
+      '  -networks "' + net.poolCidr + '" \\',
+      '  -unsafe-networks "0.0.0.0/0" \\',
+      '  -groups "phones,exit-guests" \\',
+      "  -duration 17520h \\",
+      "  -out-crt /etc/nebula/phone-subca.crt -out-key /etc/nebula/phone-subca.key",
+      "",
+      "# 2) Issue QR payload via loopback VPN Panel API:",
+      "curl -sS -X POST http://127.0.0.1:4288/api/phones/issue \\",
+      '  -H "Content-Type: application/json" \\',
+      '  -H "X-CSRF-Token: $CSRF_TOKEN" \\',
+      "  -d '{\"name\":\"" + net.deviceName + "\",\"vpn_ip\":\"" + vpnIpOnly + "\"}'"
+    ].join("\n");
+
+    const domainYaml = [
+      "# MeshDNS & Control Plane topology.yaml snippet for " + net.name,
+      "",
+      "mesh_dns:",
+      "  enabled: " + (d.meshDns ? "true" : "false"),
+      "  listen: 100.64.250.53:53",
+      "  domain: mesh",
+      "  domain_routes:",
+      ...net.domainRoutes.map((r) => {
+        const lines = ['    - pattern: "' + r.pattern + '"'];
+        if (r.mode === "direct") lines.push("      action: direct");
+        else if (r.mode === "exit_group") lines.push('      exit_group: "' + (r.target || "eu-fast") + '"');
+        else lines.push('      exit_ip: "' + (r.target || "10.100.0.1") + '"');
+        return lines.join("\n");
+      }),
+      "",
+      "# topology.yaml exit_groups (synced to Android ExitGroupBottomSheet):",
+      "exit_groups:",
+      ...net.exitGroups.map((g) => {
+        const list = g.exits.split(",").map((x) => '"' + x.trim() + '"').filter((x) => x !== '""').join(", ");
+        return "  " + g.id + ":\n    label: \"" + g.label + "\"\n    exits: [" + list + "]";
+      }),
+      "",
+      "# Android SyncModels.kt DomainRouteRule JSON:",
+      JSON.stringify(net.domainRoutes.map((r) => ({
+        pattern: r.pattern,
+        exit_group: r.mode === "exit_group" ? r.target : "",
+        exit_ip: r.mode === "exit_ip" ? r.target : "",
+        action: r.mode === "direct" ? "direct" : "",
+        synced: net.sync.enabled
+      })), null, 2)
+    ].join("\n");
+
+    const appRoutesObj = {};
+    for (const a of d.apps) {
+      if (a.mode === "custom" && a.exitIp) {
+        appRoutesObj[a.pkg] = { network_id: net.name, exits: [a.exitIp] };
+      }
+    }
+    const checklist = [
+      "# Dabula Android Deployment & Per-App Plan",
+      "# Target API: Android " + (d.androidApi === "35" ? "15 (API 35)" : d.androidApi === "29" ? "10 (API 29)" : "8.0 (API 26)"),
+      "",
+      "1. Provisioning:",
+      "   - Open Dabula VPN -> Scan QR (CameraX + ZXing) OR tap dabula://import?p=... link.",
+      "   - Stored encrypted on-device in EncryptedSharedPreferences (Android Keystore).",
+      "   - Active muxed networks configured: " + d.networks.length + " / 8 max.",
+      "",
+      "2. Android System Settings:",
+      "   - Always-On VPN: ON",
+      "   - Block connections without VPN: " + (d.blockNoVpn ? "ON (WARNING: blocks split bypasses!)" : "OFF (recommended for split apps/routes)"),
+      "   - Battery optimization: " + (d.batteryUnrestricted ? "Unrestricted (recommended)" : "Optimized (may pause background sync)"),
+      "   - Quick Settings Tile: add Dabula VPN tile for 1-tap connect + exit badge.",
+      "",
+      "3. Mesh DNS & Sync:",
+      "   - Local Mesh DNS (100.64.250.53): " + (d.meshDns ? "ENABLED" : "DISABLED"),
+      "   - Control Plane Sync: " + (net.sync.enabled ? (net.sync.url + " (auto_apply=" + net.sync.autoApply + ")") : "DISABLED"),
+      "",
+      "4. Split Mode (" + d.splitMode + ") & AppNetworkRoute JSON:",
+      JSON.stringify({
+        split_mode: d.splitMode,
+        excluded_apps: d.apps.filter((a) => a.mode === "direct").map((a) => a.pkg),
+        included_apps: d.splitMode === "INCLUDE_ONLY" ? d.apps.filter((a) => a.mode !== "direct").map((a) => a.pkg) : [],
+        app_network_routes: appRoutesObj
+      }, null, 2)
+    ].join("\n");
+
+    return { qr: tabQr, server: serverYaml, routes: domainYaml, checklist, deepLink };
+  }
+
+  function highlightText(txt) {
+    return escHtml(txt)
+      .replace(/(^|\n)(#.*)/g, '$1<span class="yc">$2</span>')
+      .replace(/^(\s*-?\s*)([A-Za-z0-9_.-]+)(:)/gm, '$1<span class="yk">$2</span>$3')
+      .replace(/(&quot;[^&]*&quot;)/g, '<span class="ys">$1</span>');
+  }
+
+  /* =========================================================================
+     Render UI
+     ========================================================================= */
+  function renderPresets() {
+    const grid = document.getElementById("presetsGrid");
+    grid.innerHTML = PRESETS.map((p) => {
+      const meta = p[state.lang];
+      return '<button type="button" class="preset-card' + (state.presetId === p.id ? " active" : "") + '" data-preset="' + escHtml(p.id) + '">' +
+        '<div class="preset-top"><span class="preset-title">' + escHtml(meta.title) + '</span><span class="preset-tag">' + escHtml(p.tag) + '</span></div>' +
+        '<div class="preset-desc">' + escHtml(meta.desc) + '</div></button>';
+    }).join("");
+  }
+
+  function renderNetworks() {
+    const d = state.data;
+    const net = curNet();
+    document.getElementById("netCountBadge").textContent = tr("netCount", { n: d.networks.length });
+    document.getElementById("netPills").innerHTML = d.networks.map((n, idx) =>
+      '<button type="button" class="net-pill' + (idx === d.activeNetIdx ? " active" : "") + '" data-net-idx="' + idx + '">' +
+      (idx === 0 ? '<span class="role-badge">' + escHtml(tr("primary")) + '</span>' : "") +
+      '<span>' + escHtml(n.name) + '</span>' +
+      '<span style="font-family:var(--mono);font-size:11px;color:var(--text-dim);">' + escHtml(n.vpnIp.split("/")[0]) + '</span>' +
+      (d.networks.length > 1 ? '<span data-del-net="' + idx + '" style="color:var(--red);font-weight:700;margin-left:3px;" title="' + escHtml(tr("delNet")) + '">&times;</span>' : "") +
+      '</button>'
+    ).join("");
+
+    document.getElementById("netName").value = net.name;
+    document.getElementById("deviceName").value = net.deviceName;
+    document.getElementById("vpnIp").value = net.vpnIp;
+    document.getElementById("poolCidr").value = net.poolCidr;
+    document.getElementById("certTtl").value = net.certTtl;
+    document.getElementById("chkMeshDns").checked = d.meshDns;
+    document.getElementById("chkBlockNoVpn").checked = d.blockNoVpn;
+    document.getElementById("chkBatteryUnrestricted").checked = d.batteryUnrestricted;
+
+    document.getElementById("chkSyncEnabled").checked = net.sync.enabled;
+    document.getElementById("syncUrl").value = net.sync.url;
+    document.getElementById("syncPubKey").value = net.sync.pubKey;
+    document.getElementById("syncNetId").value = net.sync.netId;
+    document.getElementById("syncNodeId").value = net.sync.nodeId;
+    document.getElementById("chkAutoApply").checked = net.sync.autoApply;
+    document.getElementById("chkAutoRenew").checked = net.sync.autoRenew;
+
+    document.getElementById("splitMode").value = d.splitMode;
+    document.getElementById("androidApi").value = d.androidApi;
+  }
+
+  function renderSubLists() {
+    const net = curNet();
+    const d = state.data;
+
+    document.getElementById("lhContainer").innerHTML = net.lighthouses.map((l, i) =>
+      '<div class="row-grid-lh">' +
+      '<input class="mini-in" data-lh-name="' + i + '" value="' + escHtml(l.name) + '" placeholder="eu-fi-1">' +
+      '<input class="mini-in" data-lh-ip="' + i + '" value="' + escHtml(l.vpnIp) + '" placeholder="10.100.0.1">' +
+      '<input class="mini-in" data-lh-ep="' + i + '" value="' + escHtml(l.endpoints) + '" placeholder="198.51.100.10:4242">' +
+      '<button type="button" class="btn-sm danger" data-del-lh="' + i + '">&times;</button>' +
+      '</div>'
+    ).join("");
+
+    document.getElementById("exContainer").innerHTML = net.exits.map((e, i) =>
+      '<div class="row-grid-exit">' +
+      '<input class="mini-in" data-ex-name="' + i + '" value="' + escHtml(e.name) + '" placeholder="eu-fi-1">' +
+      '<input class="mini-in" data-ex-ip="' + i + '" value="' + escHtml(e.vpnIp) + '" placeholder="10.100.0.1">' +
+      '<input class="mini-in" data-ex-reg="' + i + '" value="' + escHtml(e.region) + '" placeholder="FI · Direct">' +
+      '<button type="button" class="btn-sm danger" data-del-ex="' + i + '">&times;</button>' +
+      '</div>'
+    ).join("");
+
+    document.getElementById("egContainer").innerHTML = net.exitGroups.map((g, i) =>
+      '<div class="row-grid-exit">' +
+      '<input class="mini-in" data-eg-id="' + i + '" value="' + escHtml(g.id) + '" placeholder="eu-fast">' +
+      '<input class="mini-in" data-eg-lbl="' + i + '" value="' + escHtml(g.label) + '" placeholder="EU Fast">' +
+      '<input class="mini-in" data-eg-ex="' + i + '" value="' + escHtml(g.exits) + '" placeholder="10.100.0.1, 10.100.0.2">' +
+      '<button type="button" class="btn-sm danger" data-del-eg="' + i + '">&times;</button>' +
+      '</div>'
+    ).join("");
+
+    document.getElementById("appsContainer").innerHTML = d.apps.map((a, i) => {
+      const exitOpts = net.exits.map((e) =>
+        '<option value="' + escHtml(e.vpnIp) + '"' + (a.exitIp === e.vpnIp ? " selected" : "") + '>' + escHtml(e.name + " (" + e.vpnIp + ")") + '</option>'
+      ).join("");
+      return '<div class="row-grid-app">' +
+        '<div style="font-size:12px;font-weight:600;">' + escHtml(a.name) + ' <span style="font-family:var(--mono);font-size:10.5px;color:var(--text-dim);">' + escHtml(a.pkg) + '</span></div>' +
+        '<select class="mini-sel" data-app-mode="' + i + '">' +
+        '<option value="default"' + (a.mode === "default" ? " selected" : "") + '>Default VPN</option>' +
+        '<option value="direct"' + (a.mode === "direct" ? " selected" : "") + '>Direct (Bypass)</option>' +
+        '<option value="custom"' + (a.mode === "custom" ? " selected" : "") + '>Custom Exit (API 29+)</option>' +
+        '</select>' +
+        '<select class="mini-sel" data-app-exit="' + i + '"' + (a.mode !== "custom" ? " disabled" : "") + '>' +
+        '<option value="">—</option>' + exitOpts +
+        '</select></div>';
+    }).join("");
+
+    document.getElementById("routesContainer").innerHTML = net.domainRoutes.map((r, i) =>
+      '<div class="row-grid-route">' +
+      '<input class="mini-in" data-rt-pat="' + i + '" value="' + escHtml(r.pattern) + '" placeholder="*.mesh">' +
+      '<select class="mini-sel" data-rt-mode="' + i + '">' +
+      '<option value="direct"' + (r.mode === "direct" ? " selected" : "") + '>direct</option>' +
+      '<option value="exit_group"' + (r.mode === "exit_group" ? " selected" : "") + '>exit_group</option>' +
+      '<option value="exit_ip"' + (r.mode === "exit_ip" ? " selected" : "") + '>exit_ip</option>' +
+      '</select>' +
+      '<input class="mini-in" data-rt-tgt="' + i + '" value="' + escHtml(r.target) + '" placeholder="' + (r.mode === "direct" ? "direct" : "eu-fast / 10.100.0.2") + '"' + (r.mode === "direct" ? " disabled" : "") + '>' +
+      '<button type="button" class="btn-sm danger" data-del-rt="' + i + '">&times;</button>' +
+      '</div>'
+    ).join("");
+  }
+
+  function applyStaticLabels() {
+    document.documentElement.lang = state.lang;
+    const map = {
+      uiTitle: "title", uiSubtitle: "subtitle", backDocsLink: "back", coreCtorLink: "coreCtor",
+      presetsHeading: "presetsHeading", presetsHint: "presetsHint", netCardTitle: "netCardTitle",
+      addNetBtn: "addNet", lblNetName: "lblNetName", lblDeviceName: "lblDeviceName",
+      lblVpnIp: "lblVpnIp", lblPoolCidr: "lblPoolCidr", lblCertTtl: "lblCertTtl",
+      lblMeshDns: "lblMeshDns", lblBlockNoVpn: "lblBlockNoVpn", lblBattery: "lblBattery",
+      lhExitTitle: "lhExitTitle", lhExitHint: "lhExitHint", lhSubTitle: "lhSubTitle",
+      exSubTitle: "exSubTitle", egSubTitle: "egSubTitle", addLhBtn: "addLh",
+      addExitBtn: "addExit", addGroupBtn: "addGroup", syncTitle: "syncTitle",
+      lblSyncEnabled: "lblSyncEnabled", lblSyncUrl: "lblSyncUrl", lblSyncPubKey: "lblSyncPubKey",
+      lblSyncNetId: "lblSyncNetId", lblSyncNodeId: "lblSyncNodeId", lblAutoApply: "lblAutoApply",
+      lblAutoRenew: "lblAutoRenew", routingTitle: "routingTitle", routingHint: "routingHint",
+      lblSplitMode: "lblSplitMode", lblAndroidApi: "lblAndroidApi", appSubTitle: "appSubTitle",
+      domSubTitle: "domSubTitle", addRouteBtn: "addRoute", valTitle: "valTitle",
+      tabQr: "tabQr", tabServer: "tabServer", tabRoutes: "tabRoutes", tabChecklist: "tabChecklist",
+      privacyBadge: "privacyBadge", qrHeadline: "qrHeadline", copyBtn: "copy",
+      copyUriBtn: "copyUri", downloadBtn: "download"
+    };
+    for (const [id, k] of Object.entries(map)) {
+      const el = document.getElementById(id);
+      if (el) el.textContent = tr(k);
+    }
+    document.getElementById("themeBtn").textContent = state.theme === "dark" ? tr("themeLight") : tr("themeDark");
+    document.querySelectorAll("[data-lang]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-lang") === state.lang);
+    });
+  }
+
+  let currentOutputs = {};
+
+  function updateAll() {
+    applyStaticLabels();
+    renderPresets();
+    renderNetworks();
+    renderSubLists();
+
+    const encoded = encodeDabula1(curNet());
+    const { errors, warnings } = validateAll(encoded);
+
+    const pill = document.getElementById("validatorPill");
+    const pillText = document.getElementById("validatorPillText");
+    pill.className = "status-pill " + (errors.length ? "error" : warnings.length ? "warn" : "valid");
+    pillText.textContent = errors.length ? tr("errors") + " (" + errors.length + ")" : warnings.length ? tr("warnings") + " (" + warnings.length + ")" : tr("valid");
+
+    document.getElementById("valSummary").textContent = tr("valSummary", { err: errors.length, warn: warnings.length });
+    const items = [];
+    for (const e of errors) items.push('<div class="val-item error">&#10006; ' + escHtml(e) + '</div>');
+    for (const w of warnings) items.push('<div class="val-item warn">&#9888; ' + escHtml(w) + '</div>');
+    if (!items.length) items.push('<div class="val-item ok">&#10004; ' + escHtml(tr("allOk")) + '</div>');
+    document.getElementById("valList").innerHTML = items.join("");
+
+    currentOutputs = buildOutputs(encoded);
+    const qrVer = QR.pickVersion(new TextEncoder().encode(encoded.token).length);
+    document.getElementById("qrBox").innerHTML = QR.toSvg(encoded.token);
+    document.getElementById("uriPreview").textContent = currentOutputs.deepLink;
+    document.getElementById("qrMetrics").innerHTML =
+      '<span class="metric-pill">dabula1: ' + encoded.token.length + ' B</span>' +
+      '<span class="metric-pill">TLV: ' + encoded.tlvBytes + ' B</span>' +
+      '<span class="metric-pill">QR v' + (qrVer || "?") + ' ECC-L</span>' +
+      '<span class="metric-pill">' + escHtml(curNet().name) + '</span>';
+
+    document.getElementById("qrStage").style.display = state.activeTab === "qr" ? "grid" : "none";
+    document.getElementById("codeViewer").innerHTML = highlightText(currentOutputs[state.activeTab] || "");
+
+    document.querySelectorAll("[data-tab]").forEach((b) => {
+      b.classList.toggle("active", b.getAttribute("data-tab") === state.activeTab);
+    });
+  }
+
+  /* =========================================================================
+     Event Handlers
+     ========================================================================= */
+  document.addEventListener("click", (e) => {
+    const presetBtn = e.target.closest("[data-preset]");
+    if (presetBtn) {
+      const id = presetBtn.getAttribute("data-preset");
+      const found = PRESETS.find((p) => p.id === id);
+      if (found) {
+        state.presetId = id;
+        state.data = found.build();
+        updateAll();
+      }
+      return;
+    }
+
+    const delNet = e.target.closest("[data-del-net]");
+    if (delNet) {
+      e.stopPropagation();
+      const idx = Number(delNet.getAttribute("data-del-net"));
+      if (state.data.networks.length > 1) {
+        state.data.networks.splice(idx, 1);
+        state.data.activeNetIdx = 0;
+        updateAll();
+      }
+      return;
+    }
+
+    const netPill = e.target.closest("[data-net-idx]");
+    if (netPill) {
+      state.data.activeNetIdx = Number(netPill.getAttribute("data-net-idx"));
+      updateAll();
+      return;
+    }
+
+    const delLh = e.target.closest("[data-del-lh]");
+    if (delLh) {
+      curNet().lighthouses.splice(Number(delLh.getAttribute("data-del-lh")), 1);
+      updateAll();
+      return;
+    }
+    const delEx = e.target.closest("[data-del-ex]");
+    if (delEx) {
+      curNet().exits.splice(Number(delEx.getAttribute("data-del-ex")), 1);
+      updateAll();
+      return;
+    }
+    const delEg = e.target.closest("[data-del-eg]");
+    if (delEg) {
+      curNet().exitGroups.splice(Number(delEg.getAttribute("data-del-eg")), 1);
+      updateAll();
+      return;
+    }
+    const delRt = e.target.closest("[data-del-rt]");
+    if (delRt) {
+      curNet().domainRoutes.splice(Number(delRt.getAttribute("data-del-rt")), 1);
+      updateAll();
+      return;
+    }
+
+    const tabBtn = e.target.closest("[data-tab]");
+    if (tabBtn) {
+      state.activeTab = tabBtn.getAttribute("data-tab");
+      updateAll();
+      return;
+    }
+
+    const langBtn = e.target.closest("[data-lang]");
+    if (langBtn) {
+      state.lang = langBtn.getAttribute("data-lang");
+      const url = new URL(location.href);
+      url.searchParams.set("lang", state.lang);
+      history.replaceState(null, "", url.toString());
+      updateAll();
+      return;
+    }
+  });
+
+  document.addEventListener("input", (e) => {
+    const t = e.target;
+    const net = curNet();
+    if (t.id === "netName") { net.name = t.value; updateAll(); }
+    else if (t.id === "deviceName") { net.deviceName = t.value; updateAll(); }
+    else if (t.id === "vpnIp") { net.vpnIp = t.value; updateAll(); }
+    else if (t.id === "poolCidr") { net.poolCidr = t.value; updateAll(); }
+    else if (t.id === "certTtl") { net.certTtl = t.value; updateAll(); }
+    else if (t.id === "syncUrl") { net.sync.url = t.value; updateAll(); }
+    else if (t.id === "syncPubKey") { net.sync.pubKey = t.value; updateAll(); }
+    else if (t.id === "syncNetId") { net.sync.netId = t.value; updateAll(); }
+    else if (t.id === "syncNodeId") { net.sync.nodeId = t.value; updateAll(); }
+    else if (t.hasAttribute("data-lh-name")) { net.lighthouses[Number(t.getAttribute("data-lh-name"))].name = t.value; updateAll(); }
+    else if (t.hasAttribute("data-lh-ip")) { net.lighthouses[Number(t.getAttribute("data-lh-ip"))].vpnIp = t.value; updateAll(); }
+    else if (t.hasAttribute("data-lh-ep")) { net.lighthouses[Number(t.getAttribute("data-lh-ep"))].endpoints = t.value; updateAll(); }
+    else if (t.hasAttribute("data-ex-name")) { net.exits[Number(t.getAttribute("data-ex-name"))].name = t.value; updateAll(); }
+    else if (t.hasAttribute("data-ex-ip")) { net.exits[Number(t.getAttribute("data-ex-ip"))].vpnIp = t.value; updateAll(); }
+    else if (t.hasAttribute("data-ex-reg")) { net.exits[Number(t.getAttribute("data-ex-reg"))].region = t.value; updateAll(); }
+    else if (t.hasAttribute("data-eg-id")) { net.exitGroups[Number(t.getAttribute("data-eg-id"))].id = t.value; updateAll(); }
+    else if (t.hasAttribute("data-eg-lbl")) { net.exitGroups[Number(t.getAttribute("data-eg-lbl"))].label = t.value; updateAll(); }
+    else if (t.hasAttribute("data-eg-ex")) { net.exitGroups[Number(t.getAttribute("data-eg-ex"))].exits = t.value; updateAll(); }
+    else if (t.hasAttribute("data-rt-pat")) { net.domainRoutes[Number(t.getAttribute("data-rt-pat"))].pattern = t.value; updateAll(); }
+    else if (t.hasAttribute("data-rt-tgt")) { net.domainRoutes[Number(t.getAttribute("data-rt-tgt"))].target = t.value; updateAll(); }
+  });
+
+  document.addEventListener("change", (e) => {
+    const t = e.target;
+    const d = state.data;
+    const net = curNet();
+    if (t.id === "chkMeshDns") { d.meshDns = t.checked; updateAll(); }
+    else if (t.id === "chkBlockNoVpn") { d.blockNoVpn = t.checked; updateAll(); }
+    else if (t.id === "chkBatteryUnrestricted") { d.batteryUnrestricted = t.checked; updateAll(); }
+    else if (t.id === "chkSyncEnabled") { net.sync.enabled = t.checked; updateAll(); }
+    else if (t.id === "chkAutoApply") { net.sync.autoApply = t.checked; updateAll(); }
+    else if (t.id === "chkAutoRenew") { net.sync.autoRenew = t.checked; updateAll(); }
+    else if (t.id === "splitMode") { d.splitMode = t.value; updateAll(); }
+    else if (t.id === "androidApi") { d.androidApi = t.value; updateAll(); }
+    else if (t.hasAttribute("data-app-mode")) {
+      const idx = Number(t.getAttribute("data-app-mode"));
+      d.apps[idx].mode = t.value;
+      if (t.value === "custom" && !d.apps[idx].exitIp && net.exits[0]) d.apps[idx].exitIp = net.exits[0].vpnIp;
+      updateAll();
+    } else if (t.hasAttribute("data-app-exit")) {
+      d.apps[Number(t.getAttribute("data-app-exit"))].exitIp = t.value;
+      updateAll();
+    } else if (t.hasAttribute("data-rt-mode")) {
+      net.domainRoutes[Number(t.getAttribute("data-rt-mode"))].mode = t.value;
+      updateAll();
+    }
+  });
+
+  document.getElementById("addNetBtn").addEventListener("click", () => {
+    const n = state.data.networks.length + 1;
+    state.data.networks.push({
+      name: "mesh-" + n,
+      deviceName: "phone-alice-" + n,
+      vpnIp: "10." + (99 + n) + ".0.201/24",
+      poolCidr: "10." + (99 + n) + ".0.128/25",
+      certTtl: "8760h",
+      lighthouses: [{ name: "eu-fi-1", vpnIp: "10." + (99 + n) + ".0.1", endpoints: "198.51.100.10:4242" }],
+      exits: [{ name: "eu-fi-1", vpnIp: "10." + (99 + n) + ".0.1", region: "FI" }],
+      exitGroups: [],
+      sync: { enabled: false, url: "https://cp.example.com", pubKey: DEMO_PUBKEY, netId: "mesh-" + n, nodeId: "phone-alice-" + n, autoApply: true, autoRenew: true },
+      domainRoutes: [{ pattern: "*.mesh", mode: "direct", target: "" }]
+    });
+    state.data.activeNetIdx = state.data.networks.length - 1;
+    updateAll();
+  });
+
+  document.getElementById("addLhBtn").addEventListener("click", () => {
+    curNet().lighthouses.push({ name: "de-fra-1", vpnIp: "10.100.0.2", endpoints: "198.51.100.20:4242" });
+    updateAll();
+  });
+  document.getElementById("addExitBtn").addEventListener("click", () => {
+    curNet().exits.push({ name: "us-nyc-1", vpnIp: "10.100.0.3", region: "US" });
+    updateAll();
+  });
+  document.getElementById("addGroupBtn").addEventListener("click", () => {
+    curNet().exitGroups.push({ id: "custom-pool", label: "Custom Pool", exits: "10.100.0.1" });
+    updateAll();
+  });
+  document.getElementById("addRouteBtn").addEventListener("click", () => {
+    curNet().domainRoutes.push({ pattern: "*.example.org", mode: "exit_group", target: "eu-fast" });
+    updateAll();
+  });
+
+  document.getElementById("themeBtn").addEventListener("click", () => {
+    state.theme = state.theme === "dark" ? "light" : "dark";
+    document.documentElement.setAttribute("data-theme", state.theme);
+    localStorage.setItem("dabula_android_ctor_theme", state.theme);
+    updateAll();
+  });
+
+  document.getElementById("copyBtn").addEventListener("click", function () {
+    navigator.clipboard?.writeText(currentOutputs[state.activeTab] || "").catch(() => {});
+    const b = this;
+    b.textContent = tr("copied");
+    setTimeout(() => { b.textContent = tr("copy"); }, 1300);
+  });
+
+  document.getElementById("copyUriBtn").addEventListener("click", function () {
+    navigator.clipboard?.writeText(currentOutputs.deepLink || "").catch(() => {});
+    const b = this;
+    b.textContent = tr("copied");
+    setTimeout(() => { b.textContent = tr("copyUri"); }, 1300);
+  });
+
+  document.getElementById("downloadBtn").addEventListener("click", () => {
+    const ext = state.activeTab === "qr" || state.activeTab === "checklist" ? "txt" : "yml";
+    const name = "dabula-android-" + curNet().name + "-" + state.activeTab + "." + ext;
+    const blob = new Blob([currentOutputs[state.activeTab] || ""], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = name;
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  document.documentElement.setAttribute("data-theme", state.theme);
+  updateAll();
+})();
+</script>
+</body>
+</html>

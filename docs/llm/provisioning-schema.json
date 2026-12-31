@@ -1,0 +1,472 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/llm/provisioning-schema.json",
+  "title": "Dabula Android Provisioning & Runtime Schema",
+  "description": "Draft 2020-12 JSON Schema for dabula-android provisioning payloads, multi-network mux startup config, per-app/per-domain routing rules, and Dabula server phone_vpn configuration.",
+  "type": "object",
+  "oneOf": [
+    { "$ref": "#/$defs/MultiNodeConfig" },
+    { "$ref": "#/$defs/PhoneVpnServerConfig" }
+  ],
+  "$defs": {
+    "Dabula1Payload": {
+      "title": "Dabula1Payload",
+      "description": "Compact phone enrollment profile. On the wire, a dabula1: string is NOT JSON: it encodes a binary TLV stream (tags 0x01..0x0B, max 65536 bytes uncompressed) compressed with raw DEFLATE (RFC 1951) and unpadded base64url (max 131072 chars total), prefixed with 'dabula1:'. Calling Mobile.inspectQR(qr) returns safe JSON metadata (version, name, vpn_ip, issuer, not_before, not_after, lighthouses, exits) without private keys. This schema models both the encoded token/deep-link wrapper and the decoded profile fields.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "qr": {
+          "type": "string",
+          "pattern": "^dabula1:[A-Za-z0-9_-]+={0,2}$",
+          "minLength": 9,
+          "maxLength": 131072,
+          "description": "Raw enrollment token produced by EncodePhoneProfileQR / POST /api/phones/issue (raw-deflate + base64url TLV)."
+        },
+        "deep_link": {
+          "type": "string",
+          "pattern": "^dabula://(import|enroll)\\?(p|payload)=dabula1:[A-Za-z0-9_-]+={0,2}$",
+          "maxLength": 262144,
+          "description": "Android ACTION_VIEW deep link accepted by DeepLinkParser (hosts 'import' or 'enroll', query/fragment key 'p' or 'payload')."
+        },
+        "tlv_encoding": {
+          "type": "object",
+          "description": "Binary TLV wire format decoded from raw-deflate(base64url(payload)) after stripping 'dabula1:'.",
+          "additionalProperties": false,
+          "required": [
+            "version",
+            "name",
+            "vpn_prefix",
+            "root_ca_cert",
+            "issuer_cert",
+            "phone_cert",
+            "phone_key"
+          ],
+          "properties": {
+            "version": {
+              "type": "integer",
+              "const": 1,
+              "description": "TLV tag 0x01 (ppTagVersion): 1-byte protocol version (must equal 1)."
+            },
+            "name": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255,
+              "description": "TLV tag 0x02 (ppTagName): phone certificate name (1..255 UTF-8 bytes)."
+            },
+            "vpn_prefix": {
+              "type": "string",
+              "description": "TLV tag 0x03 (ppTagVpnPrefix): binary-encoded overlay CIDR (e.g. 10.100.0.129/24) matching phone_cert.Networks()[0]."
+            },
+            "root_ca_cert": {
+              "type": "string",
+              "description": "TLV tag 0x04 (ppTagRootCACert): 1-byte cert.Version + marshaled self-signed root CA cert."
+            },
+            "issuer_cert": {
+              "type": "string",
+              "description": "TLV tag 0x05 (ppTagIssuerCert): 1-byte cert.Version + marshaled subordinate CA cert signed by root_ca_cert."
+            },
+            "phone_cert": {
+              "type": "string",
+              "description": "TLV tag 0x06 (ppTagPhoneCert): 1-byte cert.Version + marshaled non-CA leaf cert signed by issuer_cert."
+            },
+            "phone_key": {
+              "type": "string",
+              "description": "TLV tag 0x07 (ppTagPhoneKey): uvarint(cert.Curve) + raw private key bytes (<= 4096 bytes)."
+            },
+            "lighthouses": {
+              "type": "array",
+              "maxItems": 64,
+              "description": "TLV tag 0x08 (ppTagLighthouse, repeated): lighthouse VPN IP, up to 16 underlay IP:port endpoints, and optional name.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["vpn_ip", "endpoints"],
+                "properties": {
+                  "vpn_ip": { "type": "string" },
+                  "endpoints": {
+                    "type": "array",
+                    "maxItems": 16,
+                    "items": { "type": "string" }
+                  },
+                  "name": { "type": "string", "maxLength": 255 }
+                }
+              }
+            },
+            "exits": {
+              "type": "array",
+              "maxItems": 64,
+              "description": "TLV tag 0x09 (ppTagExit, repeated): advertised exit_nat gateways.",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["vpn_ip"],
+                "properties": {
+                  "vpn_ip": { "type": "string" },
+                  "name": { "type": "string", "maxLength": 255 }
+                }
+              }
+            },
+            "relays": {
+              "type": "array",
+              "maxItems": 64,
+              "description": "TLV tag 0x0A (ppTagRelay, repeated): overlay VPN IPs of relay peers.",
+              "items": { "type": "string" }
+            },
+            "peer_cas": {
+              "type": "array",
+              "maxItems": 4,
+              "description": "TLV tag 0x0B (ppTagPeerCA, repeated): optional self-signed peer root CAs.",
+              "items": { "type": "string" }
+            }
+          }
+        },
+        "inspect_metadata": {
+          "type": "object",
+          "description": "Safe JSON object returned by Mobile.inspectQR(qr) (zero private key material).",
+          "additionalProperties": false,
+          "required": [
+            "version",
+            "name",
+            "vpn_ip",
+            "issuer",
+            "not_before",
+            "not_after",
+            "lighthouses",
+            "exits"
+          ],
+          "properties": {
+            "version": { "type": "integer", "const": 1 },
+            "name": { "type": "string" },
+            "vpn_ip": { "type": "string" },
+            "issuer": { "type": "string" },
+            "not_before": { "type": "integer", "description": "Unix epoch seconds." },
+            "not_after": { "type": "integer", "description": "Unix epoch seconds." },
+            "lighthouses": {
+              "type": "array",
+              "items": { "type": "string" }
+            },
+            "exits": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["ip"],
+                "properties": {
+                  "ip": { "type": "string" },
+                  "name": { "type": "string" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "MultiNodeConfig": {
+      "title": "MultiNodeConfig",
+      "description": "JSON payload built by MultiNodeConfigBuilder.buildStartConfigJson() and passed to Mobile.startMultiNode(configJSON, tunFd, dataDir, cb) in mobile/mux.go.",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tun_ip", "default_network_id", "networks", "app_routes"],
+      "properties": {
+        "tun_ip": {
+          "type": "string",
+          "default": "100.64.250.2",
+          "description": "Local Android TUN interface IPv4 address (CGNAT space, default 100.64.250.2)."
+        },
+        "default_network_id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "description": "ID of the default/primary active network in networks[]."
+        },
+        "networks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 8,
+          "description": "Up to MAX_ACTIVE_NETWORKS (8) enabled Nebula overlay networks multiplexed over the single Android TUN.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["id", "name", "qr", "primary"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9_-]{1,32}$",
+                "maxLength": 64,
+                "description": "Unique network identifier (e.g. net-1); NetworkIdGenerator enforces ^[A-Za-z0-9_-]{1,32}$."
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Display name for the network (falls back to id if blank)."
+              },
+              "qr": {
+                "type": "string",
+                "pattern": "^dabula1:[A-Za-z0-9_-]+={0,2}$",
+                "maxLength": 131072,
+                "description": "Enrolled dabula1: phone profile payload."
+              },
+              "primary": {
+                "type": "boolean",
+                "description": "True when id equals default_network_id."
+              },
+              "panel_listen": {
+                "type": "string",
+                "description": "Optional loopback host:port override for this network's embedded vpn_panel."
+              },
+              "status_listen": {
+                "type": "string",
+                "description": "Optional loopback host:port override for this network's embedded status/map HTTP endpoint."
+              },
+              "preferred_exit": {
+                "type": "string",
+                "description": "Optional pinned exit VPN IPv4/IPv6 address."
+              },
+              "allowed_exits": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Optional Exit Group / exit pool filter of allowed exit VPN IPs."
+              }
+            }
+          }
+        },
+        "app_routes": {
+          "type": "array",
+          "description": "Per-UID network and exit overrides resolved by PackageManager.",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["uid", "network_id", "exits"],
+            "properties": {
+              "uid": {
+                "type": "integer",
+                "minimum": 0,
+                "description": "Android Linux UID (resolved via PackageManager)."
+              },
+              "network_id": {
+                "type": "string",
+                "description": "Target network ID from networks[].id."
+              },
+              "exits": {
+                "type": "array",
+                "items": { "type": "string" },
+                "description": "Optional ordered list of allowed exit VPN IPs for this UID."
+              }
+            }
+          }
+        }
+      }
+    },
+    "DomainRouteRule": {
+      "title": "DomainRouteRule",
+      "description": "Per-domain routing rule merged by DomainRouteMerger and passed to Node/MultiNode setDomainRoutes or declared in Control Plane topology.yaml domain_routes[].",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["pattern"],
+      "properties": {
+        "pattern": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "pattern": "^(\\*\\.|\\.)?[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$",
+          "description": "Normalized lowercase domain or wildcard suffix (e.g. '*.internal.example.com' or '.example.com'). No scheme, port, path, query, or fragment."
+        },
+        "action": {
+          "type": "string",
+          "enum": ["direct", "exit", ""],
+          "description": "'direct' bypasses exit gateways; 'exit' or '' routes through the configured exit_group / exit_ip / active exit."
+        },
+        "exit_group": {
+          "type": "string",
+          "description": "Target exit group ID defined in exit_groups."
+        },
+        "exit_ip": {
+          "type": "string",
+          "description": "Explicit target exit node overlay IPv4/IPv6 address."
+        },
+        "synced": {
+          "type": "boolean",
+          "default": false,
+          "description": "Android local storage marker indicating whether this rule came from Control Plane sync (not emitted in core JSON)."
+        }
+      }
+    },
+    "AppExitRule": {
+      "title": "AppExitRule",
+      "description": "Single element of the JSON array emitted by AppExitRuleEncoder.encodeJson() and consumed by Node.SetAppExitRules(rulesJSON) in mobile/mobile.go (strictly disallows unknown fields; passing [] clears all per-app rules).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uid", "exits"],
+      "properties": {
+        "uid": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Non-negative Android Linux UID (packages sharing android:sharedUserId merge into one UID rule)."
+        },
+        "exits": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Sorted list of known non-self exit gateway overlay VPN IPs for this UID."
+        }
+      }
+    },
+    "PhoneVpnServerConfig": {
+      "title": "PhoneVpnServerConfig",
+      "description": "Top-level phone_vpn YAML configuration block on a Dabula / Nebula node (parsed by parsePhoneVpnConfig in phone_vpn_config.go).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": {
+          "type": "boolean",
+          "default": false,
+          "description": "Startup-only (non-reloadable). Enables the distributed PhoneRegistry and PhoneSync mesh protocol."
+        },
+        "state_file": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Startup-only (non-reloadable). Atomic JSON persistence path for issued/revoked phone records (e.g. /var/lib/dabula/phones.json)."
+        },
+        "admin_groups": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Nebula certificate groups authorized to trigger phone registry sync/admin operations."
+        },
+        "issuer_cert": {
+          "type": "string",
+          "minLength": 1,
+          "description": "File path or inline PEM of the subordinate CA certificate (nebula-cert sign-subca) used to sign phone leaf certs."
+        },
+        "issuer_key": {
+          "type": "string",
+          "minLength": 1,
+          "description": "File path or inline PEM of the subordinate CA private key."
+        },
+        "root_ca_cert": {
+          "type": "string",
+          "minLength": 1,
+          "description": "File path or inline PEM of the self-signed Root CA certificate (ca.key remains offline)."
+        },
+        "peer_ca_cert": {
+          "type": "string",
+          "minLength": 1,
+          "description": "Optional file path or inline PEM containing up to 4 self-signed peer Root CA certificates embedded in issued QR payloads."
+        },
+        "pool_cidr": {
+          "type": "string",
+          "description": "Dedicated phone allocation CIDR (non-/0; IPv4 /30 or larger, IPv6 /126 or larger). Must fall inside issuer_cert networks if constrained."
+        },
+        "default_ttl": {
+          "type": "string",
+          "pattern": "^[0-9]+(\\.[0-9]+)?(ns|us|µs|ms|s|m|h)+$",
+          "default": "8760h",
+          "description": "Positive Go duration string for issued phone leaf certificate validity."
+        },
+        "exits": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          },
+          "uniqueItems": true,
+          "description": "Ordered list of exit_nat gateway VPN IPs embedded into issued dabula1: profiles."
+        }
+      }
+    },
+    "PhoneIssueRequest": {
+      "title": "PhoneIssueRequest",
+      "description": "JSON request body for POST /api/phones/issue on a loopback vpn_panel (with X-CSRF-Token header).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Human-readable phone device name (optional; defaults to allocated IP-derived name)."
+        },
+        "ttlHours": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Optional certificate lifetime in hours (falls back to phone_vpn.default_ttl)."
+        }
+      }
+    },
+    "PhoneIssueResponse": {
+      "title": "PhoneIssueResponse",
+      "description": "JSON response from POST /api/phones/issue (IssuedPhone struct in phone_issuer.go).",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["phone", "qrText", "qrPngDataUrl"],
+      "properties": {
+        "phone": {
+          "type": "object",
+          "required": ["fp"],
+          "properties": {
+            "fp": { "type": "string", "description": "Leaf cert SHA-256 hex fingerprint." },
+            "n": { "type": "string", "description": "Device display name." },
+            "nu": { "type": "integer", "description": "Name updated-at Unix seconds." },
+            "ip": { "type": "string", "description": "Allocated overlay VPN IP." },
+            "ifp": { "type": "string", "description": "Sub-CA issuer fingerprint." },
+            "in": { "type": "string", "description": "Sub-CA issuer name." },
+            "ca": { "type": "integer", "description": "Created-at Unix seconds." },
+            "ea": { "type": "integer", "description": "Expires-at Unix seconds." },
+            "ra": { "type": "integer", "description": "Revoked-at Unix seconds (if revoked)." },
+            "rb": { "type": "string", "description": "Revoked-by identity." },
+            "ls": { "type": "integer", "description": "Last-seen Unix seconds." }
+          }
+        },
+        "qrText": {
+          "type": "string",
+          "pattern": "^dabula1:[A-Za-z0-9_-]+={0,2}$",
+          "description": "Encoded dabula1: profile string for QR scanning or dabula://import?p=..."
+        },
+        "qrPngDataUrl": {
+          "type": "string",
+          "pattern": "^data:image/png;base64,",
+          "description": "Base64 PNG data URL encoding qrText."
+        }
+      }
+    },
+    "SyncConfigurePayload": {
+      "title": "SyncConfigurePayload",
+      "description": "JSON passed to MultiNode.configureControlPlaneSync(networkId, syncConfigJSON) from NetworkSyncConfig.toConfigureJson().",
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "control_plane_url",
+        "control_plane_public_key",
+        "network_id",
+        "node_id",
+        "auto_apply",
+        "state_dir",
+        "qr_payload",
+        "binary_version"
+      ],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "control_plane_url": { "type": "string", "format": "uri" },
+        "control_plane_public_key": {
+          "type": "string",
+          "description": "Base64-encoded 32-byte Ed25519 public key of the Control Plane."
+        },
+        "network_id": { "type": "string" },
+        "node_id": { "type": "string" },
+        "auto_apply": { "type": "boolean" },
+        "auto_renew": { "type": "boolean", "default": true },
+        "poll_interval_sec": { "type": "integer", "default": 60 },
+        "renew_before_hours": { "type": "integer", "default": 336 },
+        "state_dir": { "type": "string" },
+        "qr_payload": { "type": "string" },
+        "binary_version": { "type": "string" }
+      }
+    }
+  }
+}

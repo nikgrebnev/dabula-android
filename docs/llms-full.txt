@@ -1,0 +1,1058 @@
+=== FILE: llms.txt ===
+
+# Dabula VPN for Android
+
+> Dabula VPN for Android (`org.dabula.vpn`, `https://github.com/nikgrebnev/dabula-android`) is an open-source, zero-telemetry Material 3 Android client embedding the Dabula / Nebula Go core (`dabula.aar`), supporting up to 8 concurrent overlay networks over one Android `VpnService` TUN, per-app UID exit routing, `*.mesh` split-DNS, live Ed25519-signed Control Plane sync with Dead Man's Switch rollback and Sub-CA certificate auto-renewal, `dabula1:`/`dabula://` enrollment, and a verified GitHub Releases self-updater.
+
+## Start Here (For Agents)
+
+- [LLM Android Deployment & Provisioning Guide (EN)](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/llm/android-deployment.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/llm/android-deployment)): Deterministic zero-guessing runbook with hard Android/provisioning invariants, turnkey Sub-CA + Control Plane recipes, reproducible `dabula.aar`/APK build steps, and troubleshooting matrix.
+- [LLM Android Deployment & Provisioning Guide (RU)](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/llm/android-deployment.ru.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/llm/android-deployment.ru)): Russian mirror of the deterministic Android LLM deployment runbook.
+- [Provisioning & Runtime JSON Schema](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/llm/provisioning-schema.json) ([Pages](https://nikgrebnev.github.io/dabula-android/llm/provisioning-schema.json)): Draft 2020-12 JSON Schema covering `Dabula1Payload`, `MultiNodeConfig`, `DomainRouteRule`, `AppExitRule`, and `PhoneVpnServerConfig`.
+- [Latest Signed APK Release](https://github.com/nikgrebnev/dabula-android/releases/latest): Official signed Android APK and SHA-256 checksums verified by the in-app updater.
+
+## Machine-Readable Indexes, Schemas & Tools
+
+- [llms.txt (Raw)](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/llms.txt) ([Pages](https://nikgrebnev.github.io/dabula-android/llms.txt)): Compact `llmstxt.org` index of all EN, RU, and LLM docs, schema, constructor, and companion Dabula links.
+- [llms-full.txt (Raw)](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/llms-full.txt) ([Pages](https://nikgrebnev.github.io/dabula-android/llms-full.txt)): Consolidated single-file bundle of `llms.txt`, `docs/llm/android-deployment.md`, and all 7 English guides under `docs/en/`.
+- [provisioning-schema.json (Raw)](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/llm/provisioning-schema.json) ([Pages](https://nikgrebnev.github.io/dabula-android/llm/provisioning-schema.json)): Machine-readable Draft 2020-12 JSON Schema for Android provisioning and Go core bindings.
+- [Android Docs Portal](https://nikgrebnev.github.io/dabula-android/): Interactive multilingual (EN/RU) documentation portal on GitHub Pages.
+- [QR & Deep-Link Constructor](https://nikgrebnev.github.io/dabula-android/constructor/): Browser-based provisioning constructor and inspector for `dabula1:` / `dabula://` profiles.
+
+## English Documentation (`docs/en/`)
+
+- [Quickstart Guide](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/quickstart.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/quickstart)): Installation, Android VPN permissions, Always-On / Private DNS prerequisites, and enrolling your first `dabula1:` profile.
+- [Provisioning & Security](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/provisioning.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/provisioning)): CameraX + ZXing QR scanning, `dabula://import` / `dabula://enroll`, `ACTION_SEND`, CA-fingerprint matching, Keystore encryption, and verified APK updates.
+- [Routing, Multi-Network Mux & Mesh DNS](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/routing-and-dns.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/routing-and-dns)): Up to 8 concurrent networks in one `VpnService` TUN, per-app split tunneling, live `Node.setAppExitRules`, Exit Groups, domain routes, and `100.64.250.53` `*.mesh` DNS.
+- [Diagnostics, Embedded Tools & Live Sync](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/tools-and-sync.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/tools-and-sync)): Loopback Mesh Map (`127.0.0.1:4280/map`), Web Panel (`127.0.0.1:4288`), Load Test, Live Logs, Control Plane Ed25519 sync, and Sub-CA auto-renewal.
+- [Interactive Android Provisioning & QR Constructor](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/constructor.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/constructor)): Guide to the standalone browser `dabula://` / QR constructor and payload validator.
+- [Building from Source](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/building.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/building)): Building `app/libs/dabula.aar` via `scripts/sync-aar.sh` (`gomobile bind -trimpath`) and Gradle unit tests / debug & release APKs.
+- [Troubleshooting](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/troubleshooting.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/troubleshooting)): Diagnosing Always-On "Block connections without VPN", Private DNS `*.mesh` bypasses, loopback WebView errors, sync rollbacks, and updater failures.
+
+## Russian Documentation (`docs/ru/`)
+
+- [Быстрый старт](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/quickstart.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/quickstart)): Установка, разрешения VPN, Always-On / Private DNS и импорт первого профиля `dabula1:`.
+- [Провижининг и безопасность](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/provisioning.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/provisioning)): Сканирование QR (CameraX + ZXing), `dabula://import` / `dabula://enroll`, `ACTION_SEND`, сопоставление по отпечатку CA, Keystore и проверка обновлений APK.
+- [Маршрутизация, мультисетевой Mux и Mesh DNS](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/routing-and-dns.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/routing-and-dns)): До 8 одновременных сетей в одном `VpnService` TUN, поприложенческий split-tunneling, `Node.setAppExitRules`, Exit Groups, доменные правила и `100.64.250.53` (`*.mesh`).
+- [Диагностика, встроенные инструменты и Live Sync](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/tools-and-sync.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/tools-and-sync)): Локальная карта сети (`127.0.0.1:4280/map`), Web Panel (`127.0.0.1:4288`), Load Test, логи, Ed25519-синхронизация и автообновление сертификатов.
+- [Интерактивный конструктор провижининга и QR](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/constructor.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/constructor)): Работа с автономным веб-конструктором `dabula://` и QR-профилей.
+- [Сборка из исходников](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/building.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/building)): Сборка `app/libs/dabula.aar` через `scripts/sync-aar.sh` (`gomobile bind -trimpath`) и Gradle-сборка APK.
+- [Устранение неполадок](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/troubleshooting.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/troubleshooting)): Диагностика «Блокировать подключения без VPN», обхода `*.mesh` через Private DNS, ошибок WebView, откатов синхронизации и автообновления.
+
+## Companion Core Repository (`nikgrebnev/dabula`)
+
+- [Dabula Core LLM Index (`llms.txt`)](https://raw.githubusercontent.com/nikgrebnev/dabula/main/llms.txt): Authoritative `llmstxt.org` index for the Dabula / Nebula Go core, lighthouses, `exit_nat`, `phone_vpn`, and Control Plane.
+- [Dabula Core Repository](https://github.com/nikgrebnev/dabula): Core Go implementation (`main` branch; upstream-aligned mirror `nikgrebnev/nebula` on `dabula/v1.12`).
+- [Dabula Core Cluster Deployment Guide](https://raw.githubusercontent.com/nikgrebnev/dabula/main/docs/llm/cluster-deployment.md): Server-side lighthouse, exit gateway, Sub-CA, and Control Plane deployment runbook.
+
+
+=== FILE: docs/llm/android-deployment.md ===
+
+# Dabula VPN for Android — LLM Deployment & Provisioning Guide
+
+> Deterministic, zero-guessing operational manual for AI coding and operations agents provisioning Android devices onto a Dabula / Nebula cluster or building `dabula-android` (`org.dabula.vpn`) from source. Every constant, endpoint, schema shape, and constraint below is verified against `dabula-android` Kotlin sources and the Dabula Go core (`mobile/`, `phone_profile.go`, `phone_issuer.go`, `phone_vpn_config.go`, `controlplane/`).
+
+---
+
+## 1. Indexes, Schemas & Artifacts
+
+### Repositories & Portal
+- **Android Repository:** `https://github.com/nikgrebnev/dabula-android` (`main` branch)
+- **Latest Signed APK Release:** `https://github.com/nikgrebnev/dabula-android/releases/latest`
+- **Docs Portal:** `https://nikgrebnev.github.io/dabula-android/`
+- **QR & Deep-Link Constructor:** `https://nikgrebnev.github.io/dabula-android/constructor/`
+- **Core Dabula Repository:** `https://github.com/nikgrebnev/dabula` (`main` branch; upstream-aligned mirror `https://github.com/nikgrebnev/nebula` on `dabula/v1.12`)
+- **Core Dabula LLM Index:** `https://raw.githubusercontent.com/nikgrebnev/dabula/main/llms.txt`
+
+### Machine-Readable Android LLM Indexes & Schema
+| Artifact | Raw GitHub URL | GitHub Pages URL | Purpose |
+| --- | --- | --- | --- |
+| Compact Index (`llms.txt`) | `https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/llms.txt` | `https://nikgrebnev.github.io/dabula-android/llms.txt` | `llmstxt.org` index of all EN/RU/LLM docs, schema, constructor, and core Dabula cross-links. |
+| Full Bundle (`llms-full.txt`) | `https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/llms-full.txt` | `https://nikgrebnev.github.io/dabula-android/llms-full.txt` | Consolidated single-file bundle of `llms.txt`, this guide, and all `docs/en/*.md` guides. |
+| JSON Schema (`provisioning-schema.json`) | `https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/llm/provisioning-schema.json` | `https://nikgrebnev.github.io/dabula-android/llm/provisioning-schema.json` | Draft 2020-12 JSON Schema for `Dabula1Payload`, `MultiNodeConfig`, `DomainRouteRule`, `AppExitRule`, and `PhoneVpnServerConfig`. |
+| Agent Deployment Guide (EN) | `https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/llm/android-deployment.md` | `https://nikgrebnev.github.io/dabula-android/#/llm/android-deployment` | This deterministic provisioning & build runbook. |
+| Agent Deployment Guide (RU) | `https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/llm/android-deployment.ru.md` | `https://nikgrebnev.github.io/dabula-android/#/llm/android-deployment.ru` | Russian mirror of this runbook. |
+
+---
+
+## 2. Hard Android & Provisioning Invariants (NEVER Violate)
+
+1. **Maximum 8 concurrent overlay networks:** `MultiNodeConfigBuilder.MAX_ACTIVE_NETWORKS = 8` (matched by `maxMuxNetworks = 8` in `mobile/mux.go`). Enabled networks beyond 8 are truncated; all active networks share a single Android `VpnService` TUN interface (`100.64.250.2/32`, IPv6 sinkhole `fd00:dab0::2/128`, MTU `1280`).
+2. **Android API level floor & feature split:**
+   - **Android 8.0 (API 26, `minSdk = 26`)** is the hard minimum for the app and `VpnService` package allow/disallow split-tunneling (`SplitMode.ALL`, `EXCLUDE_SELECTED`, `INCLUDE_ONLY`).
+   - **Android 10 (API 29)** is required for **per-app custom exit routing** (`ConnectivityManager.getConnectionOwnerUid` + `Node.setAppExitRules` / `MultiNode.setAppRoutes`) and for the **Quick Settings tile subtitle** (`DabulaTileService`). On API 26–28, `resolveConnectionUID` returns `-1`, so per-app exit routing cannot resolve UIDs.
+3. **Self-exclusion invariant (`org.dabula.vpn`):** `SplitTunnelConfig.plan()` and `DabulaVpnService` **always** keep `org.dabula.vpn` outside TUN capture (explicitly in `disallowedPackages` for `ALL`/`EXCLUDE_SELECTED`, and filtered out of `allowedPackages` in `INCLUDE_ONLY`, with fallback to disallowing `org.dabula.vpn` if `allowedPackages` resolves empty). Underlay sockets also call `VpnService.protect(fd)` via `PlatformCallback.protectSocket`.
+4. **Android Always-On VPN "Block connections without VPN" conflict:** When using `SplitMode.EXCLUDE_SELECTED` (or `INCLUDE_ONLY` / direct split-app bypasses), Android system setting **"Block connections without VPN"** MUST be **OFF**. When enabled by Android, the OS drops packets from excluded/bypassed apps because their sockets bypass the TUN.
+5. **Local Mesh DNS vs. Android Private DNS (DoT):** Enabling Mesh DNS (`store.isMeshDnsEnabled()`) configures the TUN DNS server to `100.64.250.53` (`SplitTunnelConfig.MESH_DNS_SERVER_IP`) instead of `1.1.1.1` / `8.8.8.8`. If Android **Private DNS (DNS-over-TLS)** is set to a hostname or strict mode, Android routes DNS directly over port 853 outside `100.64.250.53` and bypasses `*.mesh` resolution. Instruct users/MDM to set Private DNS to **Off** (or **Automatic** only when DoT does not intercept `*.mesh`).
+6. **Strict loopback-only `WebToolActivity` (`WebView`):** `WebToolActivity` + `LoopbackUrlValidator` + `network_security_config.xml` (`usesCleartextTraffic="false"` globally) **only** allow `http://127.0.0.1:<port>` for baseline ports `4280` (`/map`) and `4288` (embedded `vpn_panel`) plus active per-network loopback ports reported by `MultiNodeStatus`. Non-loopback hosts, `https://`, credentials in URLs, `file://`, and external subresources are blocked (HTTP `403` in `shouldInterceptRequest`).
+7. **Zero Google Play Services / Firebase / MLKit & Verified Self-Updater:**
+   - QR scanning uses on-device CameraX + ZXing (`com.google.zxing:core`). No Google Play Services, Firebase, MLKit, or telemetry SDKs exist anywhere in the APK.
+   - `UpdateChecker` fetches GitHub Releases via `https://api.github.com/repos/nikgrebnev/dabula-android/releases/latest` and enforces: HTTPS-only URLs and redirects (`MAX_REDIRECTS = 5`), mandatory SHA-256 verification against release checksum asset or body, strict anti-downgrade (`candidateCode > installedCode` via `PackageInfoCompat.getLongVersionCode`), and exact **signing certificate SHA-256 pin match** against the currently installed APK (`verifyApkSigningCerts`).
+8. **Phone isolation best practice (server-side):** Always pair `phone_vpn:` with:
+   - A constrained **Sub-CA** (`nebula-cert sign-subca`) scoped strictly to the phone pool CIDR (keeping `ca.key` offline).
+   - **`isolated_exit_cidrs`** covering the phone pool CIDR so phones cannot reach arbitrary mesh hosts directly.
+   - **`firewall.inbound[].exit_nat_only: true`** on exit gateways so phone traffic may only traverse `exit_nat` to the internet and cannot access the exit host's local LAN/services.
+9. **`dabula1:` wire format warning (NOT JSON):** A `dabula1:` token is a `dabula1:`-prefixed, unpadded `base64url`-encoded, raw-`DEFLATE` (RFC 1951) binary TLV stream (`ppTagVersion 0x01` .. `ppTagPeerCA 0x0B`, max 64 KiB decompressed, max 128 KiB encoded). **Never** try to base64-encode JSON into `dabula1:`. Generate tokens only via `POST /api/phones/issue` or Dabula's `EncodePhoneProfileQR`; inspect safely via `Mobile.inspectQR(qr)`.
+
+---
+
+## 3. Deterministic End-to-End Provisioning Recipes
+
+All examples use synthetic RFC 5737 / RFC 1918 addresses (`10.100.0.0/24`, `198.51.100.10`, `203.0.113.21`, `cp.example.com`). Replace with target deployment values.
+
+### Recipe A — Server Sub-CA + `phone_vpn` Issuer -> Issue QR / `dabula://` Link for Android
+
+1. **Generate offline Root CA + constrained Phone Sub-CA (`nebula-cert`):**
+   ```sh
+   mkdir -p pki && cd pki
+   nebula-cert ca -name "example-mesh Root CA" -duration 43800h -out-crt ca.crt -out-key ca.key
+
+   nebula-cert sign-subca \
+     -ca-crt ca.crt -ca-key ca.key \
+     -name "phone-subca" \
+     -networks "10.100.0.128/26" \
+     -unsafe-networks "0.0.0.0/0" \
+     -groups "phones,exit-guests" \
+     -duration 17520h \
+     -out-crt phone-subca.crt -out-key phone-subca.key
+
+   cat ca.crt phone-subca.crt > ca-bundle.crt
+
+   nebula-cert sign -ca-crt ca.crt -ca-key ca.key \
+     -name "issuer-node" -ip "10.100.0.11/24" -groups "phone-admins,mesh" \
+     -out-crt issuer-node.crt -out-key issuer-node.key
+   chmod 0600 *.key
+   # Move ca.key offline; deploy ca.crt, ca-bundle.crt, phone-subca.{crt,key}, issuer-node.{crt,key}
+   ```
+
+2. **Configure `phone_vpn:` + isolation on the issuer node (`/etc/nebula/config.yml`):**
+   ```yaml
+   pki:
+     ca: /etc/nebula/ca-bundle.crt
+     cert: /etc/nebula/issuer-node.crt
+     key: /etc/nebula/issuer-node.key
+
+   static_host_map:
+     "10.100.0.1": ["198.51.100.10:4242"]
+
+   lighthouse:
+     am_lighthouse: false
+     interval: 60
+     hosts: ["10.100.0.1"]
+     link_report_interval: 15s
+
+   isolated_exit_cidrs:
+     - "10.100.0.128/26"
+
+   phone_vpn:
+     enabled: true
+     state_file: /var/lib/dabula/phones.json
+     issuer_cert: /etc/nebula/phone-subca.crt
+     issuer_key: /etc/nebula/phone-subca.key
+     root_ca_cert: /etc/nebula/ca.crt
+     pool_cidr: "10.100.0.128/26"
+     default_ttl: 8760h
+     admin_groups: ["phone-admins"]
+     exits: ["10.100.0.21", "10.100.0.22"]
+
+   vpn_panel:
+     enabled: true
+     listen: 127.0.0.1:4288
+     state_dir: /var/run/nebula-vpn-panel
+
+   status:
+     listen: 127.0.0.1:4280
+   ```
+   On each exit gateway (`10.100.0.21`, `10.100.0.22`), include `ca-bundle.crt` in `pki.ca`, enable `exit_nat`, and enforce `exit_nat_only: true` on phone inbound rules:
+   ```yaml
+   isolated_exit_cidrs:
+     - "10.100.0.128/26"
+   firewall:
+     inbound:
+       - proto: any
+         port: any
+         group: phones
+         local_cidr: 0.0.0.0/0
+         exit_nat_only: true
+   ```
+
+3. **Validate & start issuer, then call `POST /api/phones/issue`:**
+   ```sh
+   sudo nebula -test -config /etc/nebula/config.yml
+   sudo systemctl restart nebula
+   ```
+   Issue a phone profile via the loopback `vpn_panel` API (requires the CSRF token from `GET http://127.0.0.1:4288/` or `/api/status`):
+   ```sh
+   CSRF="$(curl -s http://127.0.0.1:4288/api/status | jq -r '.csrfToken')"
+   RESP="$(curl -s -X POST http://127.0.0.1:4288/api/phones/issue \
+     -H 'Content-Type: application/json' \
+     -H "X-CSRF-Token: ${CSRF}" \
+     -d '{"name":"pixel-ops","ttlHours":8760}')"
+   QR_TOKEN="$(printf '%s' "$RESP" | jq -r '.qrText')"
+   printf 'Deep link: dabula://import?p=%s\n' "$QR_TOKEN"
+   ```
+   - `RESP.phone` contains the persisted `PhoneRecord` (`fp`, `ip`, `n`, `ifp`, `ea`, etc.).
+   - `RESP.qrText` is the `dabula1:...` payload; `RESP.qrPngDataUrl` is a ready-to-display `data:image/png;base64,...` QR image.
+
+4. **Enroll on Android:**
+   - Scan `RESP.qrPngDataUrl` in `QrScanActivity` (CameraX + ZXing), **or**
+   - Open `dabula://import?p=<dabula1:...>` or `dabula://enroll?p=<dabula1:...>` (`DeepLinkParser.parseUri`), **or**
+   - Share via Android `ACTION_SEND` (`DeepLinkParser.parseSharedText`) / paste into the import dialog.
+   - `QrPayloadMatcher` automatically matches existing profiles by SHA-256 of `(root_ca_cert, issuer_cert)` TLV tags (`0x04`, `0x05`) for in-place re-enrollment without losing per-app routing or exit pins.
+
+---
+
+### Recipe B — Control Plane Managed Android Fleet
+
+Use this when managing `exit_groups`, `domain_routes`, and automatic Sub-CA certificate renewal (`auto_renew`) across Android devices from a Dabula Control Plane.
+
+1. **Declare `exit_groups`, `domain_routes`, and `phone_vpn` in `/etc/dabula/topology.yaml`:**
+   ```yaml
+   version: 1
+   rev: 1
+
+   network:
+     name: "example-mesh"
+     cidr: "10.100.0.0/24"
+     dns_domain: "mesh"
+     mobile_mtu: 1280
+     cipher: "aes"
+     isolated_exit_cidrs: ["10.100.0.128/26"]
+     phone_vpn:
+       pool_cidr: "10.100.0.128/26"
+       admin_groups: ["phone-admins"]
+       default_ttl: "8760h"
+       state_file: "/var/lib/dabula/phones.json"
+       exit_group: "eu-exits"
+     control_plane:
+       mesh_url: "http://10.100.0.1:4299"
+       bootstrap_url: "https://cp.example.com"
+
+   exit_groups:
+     eu-exits:
+       label: "EU Exit Pool"
+       exits: ["de-fra-1"]
+
+   domain_routes:
+     - pattern: "*.internal.example.com"
+       action: "direct"
+     - pattern: "*.egress.example.com"
+       exit_group: "eu-exits"
+   ```
+   Validate and apply the topology on the Control Plane node per `nikgrebnev/dabula` (`nebula -test` + Control Plane reload/apply).
+
+2. **Configure Control Plane Sync on Android:**
+   - In the Android app network settings (or via `NetworkSyncConfig`), set:
+     - `control_plane_url`: Control Plane mesh URL (e.g. `http://10.100.0.1:4299`, reached over the in-mesh gVisor HTTP bridge in `mobile/sync_bridge.go`).
+     - `control_plane_public_key`: Base64-encoded 32-byte Ed25519 public key (`SyncConfigValidator.isValidEd25519PublicKeyBase64`).
+     - `cp_network_id` & `cp_node_id` (defaults to mobile network ID / cert name if omitted).
+   - On tunnel start (`DabulaVpnService.configureSyncAndDnsOnStartLocked`), Android builds `NetworkSyncConfig.toConfigureJson(...)` (`enabled: true`, `auto_apply`, `state_dir`, `qr_payload`, `binary_version`) and calls `MultiNode.configureControlPlaneSync(netId, syncCfgJson)`.
+   - `mobile/sync_bridge.go` starts `SyncAgent` (`poll_interval_sec` default `60`, 45s Dead Man's Switch rollback) and `RenewalAgent` (`auto_renew` default `true`, `renew_before_hours` default `336` = 14 days).
+
+3. **Verify Live Sync & Auto-Renewal on Android:**
+   - **Live bundle sync:** When the Control Plane publishes a new signed revision, `PlatformCallback.onConfigSynced` (or `onSyncPendingApproval` when manual confirmation is enabled) fires -> `ProfileStore` persists `exit_groups` & `domain_routes` -> `DomainRouteMerger.toCoreJson(synced, local)` merges synced + local rules and calls `node.updateExitGroups` + `node.setDomainRoutes` without restarting the VPN.
+   - **Certificate auto-renewal:** Within `renew_before_hours` (or `force_rotate`), `RenewalAgent` rotates keys in-mesh and invokes `PlatformCallback.onCertRenewed(networkID, newQRPayload, notAfterEpochSec)`, updating the `dabula1:` payload in Keystore-backed `EncryptedSharedPreferences`.
+   - Inspect live sync state (`current_rev`, `last_good_rev`, `pending_approval`, `cert_not_after_epoch`, `last_ack_epoch`, `revoked`, `last_rollback_reason`) in the Android network sync card / `VpnStateBus`.
+
+---
+
+### Recipe C — Reproducible Build from Source (`dabula.aar` + APK)
+
+**Prerequisites:**
+- JDK 17+ (verified with Zulu JDK 21) with `JAVA_HOME` set.
+- Android SDK (Compile SDK 35, `minSdk 26`, `arm64-v8a`) with `ANDROID_HOME` and `ANDROID_NDK_HOME`.
+- Go 1.24+ and `gomobile` (`gomobile init` completed) — only needed when rebuilding `app/libs/dabula.aar`.
+
+1. **Clone repositories side-by-side and build `app/libs/dabula.aar`:**
+   ```sh
+   git clone https://github.com/nikgrebnev/dabula-android.git
+   git clone -b dabula/v1.12 https://github.com/nikgrebnev/nebula.git nebula-upstream-work
+   cd dabula-android
+   ./scripts/sync-aar.sh
+   ```
+   `scripts/sync-aar.sh` invokes `../nebula-upstream-work/mobile/build-aar.sh --out app/libs/dabula.aar`, staging outside the repo without `.git` and running `gomobile bind -trimpath -ldflags="-s -w" -target=android/arm64 -androidapi=26 -javapkg=org.dabula.vpn.core` so local paths never leak into `libgojni.so`.
+
+2. **Run unit tests and build the debug APK:**
+   ```sh
+   ./gradlew :app:testDebugUnitTest :app:assembleDebug
+   ```
+   (Optional full lint + release build with `DABULA_KEYSTORE_*` in `local.properties` or env: `./gradlew :app:lintDebug :app:assembleRelease`.)
+
+---
+
+## 4. Verification & Troubleshooting Matrix
+
+| Symptom / Area | Where / How to Verify | Root Cause & Exact Fix |
+| --- | --- | --- |
+| **Throughput / Exit IP / Path Check** | Open **More -> Load Test** (`LoadTestBottomSheet`): presets **Active Exit** (`1 MiB`, `concurrency=2`), **All Exits** (`exits:["all"]`), **Sustained** (`30s`). | Inspects `external_ip`, `mbps`, `ttfb_ms`, `chunks_ok/failed`, `direct` vs `via <relay>`. If `external_ip` matches ISP instead of exit, verify `SplitMode` and disable Android Always-On **"Block connections without VPN"**. |
+| **Mesh Map / Loopback Panel** | Open **More -> Mesh Map** (`http://127.0.0.1:4280/map`) or **Advanced Web Panel** (`http://127.0.0.1:4288`) in `WebToolActivity`. | Non-loopback URLs are rejected (`403 Forbidden`) by `LoopbackUrlValidator`. Ensure VPN is running and `org.dabula.vpn` remains excluded from TUN capture. |
+| **Live Diagnostics & Logs** | Open **More -> Logs** (`LogsBottomSheet` backed by `VpnStateBus`) or `adb logcat -s DabulaVpnService:*`. | Surfaces `ProtectSocket`, `ResolveConnectionUID`, `SyncBridge`, and Go core handshake/probe events without external crash reporters. |
+| **Phone Revocation** | On issuer/control node `vpn_panel`: `POST /api/phones/revoke` with `{"scope":"phone","target":"<fp>"}` (or `"issuer"` / `"all"`). | Propagated via `PhoneSync` across the mesh; target phone tunnels tear down immediately. In Control Plane mode, `NetworkSyncRuntimeStatus.revoked` flips `true`. |
+| **Config Sync Rollback** | Check `last_rollback_reason`, `current_rev`, `last_good_rev`, `last_error` in Android sync status. | Dead Man's Switch (45s probe window in `controlplane/sync_agent.go`) automatically reverts structural configs to `last_known_good.yml` if mesh/Control Plane connectivity drops. Fix the `topology.yaml` rule and bump `rev`. |
+| **`*.mesh` DNS Not Resolving** | Toggle Mesh DNS ON in More/Settings (`100.64.250.53` inside TUN). | Disable Android **Private DNS** (DoT) when testing `*.mesh`, or ensure `network.dns_domain` matches and `mesh_dns.enabled: true` is active on Control Plane / peers. |
+| **Self-Updater Blocked** | Trigger **Check for Updates** (`UpdateChecker`). | Fails closed with `INSECURE_URL`, `MISSING_CHECKSUM`, `CHECKSUM_MISMATCH`, `DOWNGRADE_BLOCKED` (`longVersionCode <= installed`), or `SIGNING_MISMATCH` (APK signed with different key). Re-install via `adb install` only when intentionally switching signing keys. |
+
+
+=== FILE: docs/en/quickstart.md ===
+
+# Quickstart Guide
+
+Get **Dabula VPN for Android** running in a few minutes with zero Google Play Services, zero analytics, and encrypted on-device profile storage.
+
+---
+
+## 1. Requirements
+
+| Requirement | Minimum | Notes |
+| --- | --- | --- |
+| **Android OS** | Android 8.0 (API 26) | Required for core VPN tunnel & per-app split tunneling (`All via VPN`, `All except selected`, `Selected only`). |
+| **Per-App Custom Exits** | Android 10 (API 29) | Required for assigning individual apps to specific networks or exit nodes without reconnecting (`ConnectivityManager` UID routing). |
+| **CPU Architecture** | `arm64-v8a` (ARM64) | Modern 64-bit Android phones and tablets. |
+| **Provisioning Profile** | `dabula1:` QR or `dabula://` link | Issued by your gateway via `vpn_panel`, `POST /api/phones/issue`, or the [Android Provisioning Constructor](constructor.md). |
+
+---
+
+## 2. Installing the Signed APK
+
+Dabula VPN is distributed as an open-source, self-contained APK via GitHub Releases—no Google Play Store, Play Services, MLKit, or Firebase dependencies.
+
+1. Download the latest APK and `SHA256SUMS` from [GitHub Releases](https://github.com/nikgrebnev/dabula-android/releases/latest).
+2. *(Recommended)* Verify the SHA-256 checksum on your computer or in Termux before installing:
+
+   ```sh
+   sha256sum -c SHA256SUMS --ignore-missing
+   ```
+
+3. Open the downloaded `.apk` on Android and allow **Install unknown apps** for your browser or file manager when prompted.
+4. Once installed, future updates can be checked and verified directly inside the app (**More → App update**), which enforces HTTPS-only downloads, SHA-256 verification, `longVersionCode` anti-downgrade protection, and signing-certificate pinning.
+
+---
+
+## 3. Importing a Mesh Profile (3 Ways)
+
+On first launch, Dabula opens the **Home** onboarding screen. You can add up to **8 concurrent networks** using any of the three import methods:
+
+### Method A: Scan or Pick a `dabula1:` QR Code
+
+1. Tap **Scan QR** on the Home onboarding screen (or the QR icon in the top-right corner of **Home**).
+2. Grant **Camera** permission and point the camera at the `dabula1:...` QR code shown in `vpn_panel` (**Phones**) or the [Constructor](https://nikgrebnev.github.io/dabula-android/constructor/).
+   - Use the on-screen **Zoom** (`1.0×` cycle) or pinch-to-zoom and **Flash** controls in low light.
+3. No camera access? Tap **Pick image** to decode a saved QR screenshot from your gallery via CameraX/ZXing (100% offline on-device).
+
+### Method B: Open a `dabula://` Deep Link
+
+Tap a provisioning link directly on your phone from a messenger, email, or browser:
+
+```text
+dabula://import?p=dabula1:...
+```
+
+(`dabula://enroll?p=dabula1:...` is also supported.) Android opens Dabula VPN and displays a confirmation dialog showing the certificate name, assigned overlay IP (e.g. `10.100.0.201`), exit count, and lighthouse count.
+
+### Method C: Paste or Share via Android Share (`ACTION_SEND`)
+
+- **Paste manually:** Inside the QR scanner screen, tap **Paste code** (or **Paste or pick image** from onboarding), tap **Paste from clipboard**, and confirm.
+- **Android Share:** Share any text snippet or message containing either a `dabula://import?p=...` URL or a `dabula1:...` payload directly to **Dabula VPN**—the parser automatically extracts the embedded profile token from surrounding prose.
+
+> [!TIP]
+> **Re-issuing a certificate keeps your rules:** When importing an updated QR/link whose Root CA or Subordinate CA matches an existing network, Dabula offers to **update the existing network in place** while preserving your custom network name, per-app split rules, and domain routes.
+
+---
+
+## 4. Connecting and Switching Exits
+
+![Home Screen with Active Exit List](../assets/android-home-en.png)
+
+1. On the **Home** tab, tap the large **Power / Connect** card.
+2. On first connect:
+   - Grant **Notifications** permission (Android 13+) so the foreground VPN status notification and certificate renewal alerts can display.
+   - Accept the system **Connection request** dialog to authorize Android `VpnService`.
+3. Once status switches to **Protected**, Dabula displays your tunnel IP, active exit, live throughput, and the **Exit nodes** list:
+   - **`Auto (Fastest)`:** Active-Standby automatic failover among healthy exits (or within your chosen **Group** subset).
+   - **Tap any exit card** (for example `eu-fi-1`, `de-fra-1`, or `us-nyc-1`) to strictly pin traffic to that exit. Live badges show `Direct` vs. `via <relay>` path, RTT in milliseconds, and packet loss percentage.
+   - Tap **Group** next to **Exit nodes** to restrict `Auto` failover to a subset of exits while keeping unselected hosts online as Nebula relays and mesh peers.
+
+---
+
+## 5. Switching App Language (`System / English / Русский`)
+
+Dabula VPN supports **English** and **Русский** across both native Android screens and embedded loopback web tools (`Mesh Map` and `Advanced Web Panel`):
+
+1. Open the **More** tab.
+2. Tap **Language** and select **System default**, **English**, or **Русский**.
+3. Embedded WebView tools automatically receive `?lang=en` or `?lang=ru` to match your selected app language.
+
+---
+
+## 6. Verifying External IP via Exit Load Test
+
+Confirm your traffic is actually exiting through the chosen gateway (e.g. `eu-fi-1` or `de-fra-1`) without leaving the app:
+
+1. Open **More → Exit Load Test**.
+2. Keep **Active exit (2 MB)** selected (or pick **All exits (1 MB each)** to compare every gateway).
+3. Tap **Run test**.
+4. Inspect the report for:
+   - **Path:** `direct` or `via <relay>`
+   - **IP:** Public egress IP returned by `check_ip`
+   - **Speed & TTFB:** Real gVisor-tunneled throughput (`Mbps`), time-to-first-byte (`ms`), and `chunks ok / failed`.
+
+---
+
+## 7. Quick Settings Tile
+
+Add the **Dabula VPN** tile to your Android notification shade for 1-tap toggling:
+
+1. Swipe down twice to open Android **Quick Settings** and tap the **Edit** (pencil) button.
+2. Drag the **Dabula VPN** tile into your active tiles grid.
+3. Tap the tile anytime to start or stop the tunnel. On Android 10+, the tile subtitle displays `Off`, `Connecting…`, or `On (<active exit>)`.
+
+---
+
+## Next Steps
+
+- [Provisioning & Security](provisioning.md) — Sub-CA setup, `phone_vpn:` YAML, smart replacement, and revocation
+- [Routing & Mesh DNS](routing-and-dns.md) — Multi-network muxing, per-app UID exits, and `*.mesh` DNS
+- [Tools, Stats & Control Plane Sync](tools-and-sync.md) — Stats history, Mesh Map, Ed25519 config sync, and self-updater
+- [Troubleshooting](troubleshooting.md) — Android killswitch, battery optimization, and Private DNS fixes
+
+
+=== FILE: docs/en/provisioning.md ===
+
+# Provisioning & Security
+
+This guide covers the complete provisioning lifecycle between a Dabula gateway (`phone_vpn:` + Sub-CA) and **Dabula VPN for Android**—from issuing isolated phone profiles to certificate rotation and revocation.
+
+---
+
+## 1. Server-Side Prerequisites
+
+Never copy your Root CA private key (`ca.key`) onto an exit node, admin laptop, or phone issuer. Dabula uses a **2-level Subordinate CA** (`nebula-cert sign-subca`) combined with strict firewall isolation so compromised or lost phones cannot impersonate servers or reach internal LANs.
+
+### Step 1: Create a Constrained Subordinate CA
+
+On an offline workstation holding `ca.crt` and `ca.key`:
+
+```sh
+nebula-cert sign-subca \
+  -ca-crt ca.crt \
+  -ca-key ca.key \
+  -name "example-mesh-phone-subca" \
+  -networks "10.100.0.128/26" \
+  -unsafe-networks "0.0.0.0/0" \
+  -groups "phones,exit-guests" \
+  -duration 8760h \
+  -out-crt phone-subca.crt \
+  -out-key phone-subca.key
+```
+
+> [!IMPORTANT]
+> All lighthouses and exit gateways in `example-mesh` must include **both** `ca.crt` and `phone-subca.crt` in their `pki.ca` bundle so they trust leaf certificates signed by the Sub-CA. Keep `ca.key` offline after signing.
+
+### Step 2: Configure `phone_vpn:` on the Issuer Node
+
+Enable `phone_vpn:` alongside `vpn_panel:` on an admin node or exit gateway (such as `eu-fi-1`, `10.100.0.1`):
+
+```yaml
+vpn_panel:
+  enabled: true
+  listen: "127.0.0.1:4288"
+
+phone_vpn:
+  enabled: true
+  state_file: /var/lib/dabula/phones.json
+  pool_cidr: "10.100.0.128/26"             # IPv4 <= /30 or IPv6 <= /126 (never /0)
+  default_ttl: 8760h                       # 365 days default leaf certificate lifetime
+  admin_groups: ["admins"]
+  exits: ["10.100.0.1", "10.100.0.2", "10.100.0.3"]
+  issuer_cert: /etc/nebula/phone-subca.crt
+  issuer_key: /etc/nebula/phone-subca.key
+  root_ca_cert: /etc/nebula/ca.crt
+```
+
+### Step 3: Isolate Phones at the Exit Gateway (`isolated_exit_cidrs` + `exit_nat_only`)
+
+On exit nodes (`eu-fi-1`, `de-fra-1`, `us-nyc-1`), isolate the phone pool so phones can browse the internet via `exit_nat` without reaching internal mesh services or each other:
+
+```yaml
+isolated_exit_cidrs:
+  - "10.100.0.128/26"
+
+firewall:
+  inbound:
+    - port: any
+      proto: any
+      cidr: "10.100.0.128/26"
+      exit_nat_only: true
+```
+
+- `isolated_exit_cidrs` restricts packets from `10.100.0.128/26` to internet egress (`exit_nat`) and prevents lateral mesh access.
+- `exit_nat_only: true` ensures inbound packets from phones are accepted **only** for NAT-masqueraded internet egress, never to host sockets on the exit server itself.
+
+### Step 4: Issue a Phone Profile (`vpn_panel` or API)
+
+- **Via Web UI (`vpn_panel`):** Open `http://127.0.0.1:4288/` (or via SSH tunnel `ssh -L 4288:127.0.0.1:4288 eu-fi-1`), go to the **Phones** card, enter a device name (e.g., `phone-alice`) and optional TTL, and click **Issue**. Scan the QR code directly with Dabula VPN.
+- **Via HTTP API (`POST /api/phones/issue`):**
+
+```sh
+curl -sS -X POST http://127.0.0.1:4288/api/phones/issue \
+  -H "Content-Type: application/json" \
+  -H "X-CSRF-Token: <csrf-token>" \
+  -d '{"name":"phone-alice","ttlHours":8760}'
+```
+
+The response includes the assigned overlay IP (e.g., `10.100.0.201`), the `dabula1:...` QR payload, and the `dabula://import?p=...` deep link.
+
+---
+
+## 2. Provisioning Payload & Deep-Link Formats
+
+`DeepLinkParser` and `QrPayloadMatcher` validate every incoming profile before passing it to the Go core (`Mobile.inspectQR`):
+
+### `dabula1:` Payload Format
+
+```text
+dabula1:<base64url-deflate-tlv-bundle>
+```
+
+- Prefix: exact `dabula1:` followed by URL-safe Base64 (`[A-Za-z0-9_-]+={0,2}`).
+- Compressed TLV payload containing the phone certificate, private key, Root CA (`0x04`), optional Sub-CA Issuer (`0x05`), lighthouses (e.g., `10.100.0.1` at `198.51.100.10:4242`), advertised exits, and optional Control Plane sync metadata.
+- Hard safety bounds enforced on-device: maximum token length **128 KB** (`131,072` bytes), maximum decompressed TLV size **64 KB** (`65,536` bytes), maximum raw share/link input **256 KB**.
+
+### `dabula://` Deep Links (`ACTION_VIEW`)
+
+Both `import` and `enroll` hosts are registered in `AndroidManifest.xml`:
+
+```text
+dabula://import?p=dabula1:...
+dabula://enroll?p=dabula1:...
+```
+
+- Accepted query or fragment parameter keys: `p` or `payload`.
+- Also accepts opaque `dabula:dabula1:...` URIs.
+- Unsupported hosts or oversized inputs are rejected cleanly with an error dialog rather than crashing or partially importing.
+
+### Android Share (`ACTION_SEND`, `text/plain`)
+
+You can share a message from Telegram, Signal, Slack, or email directly to **Dabula VPN**. `DeepLinkParser.parseSharedText` scans `Intent.EXTRA_TEXT` (or `ClipData`) and extracts either:
+
+1. An embedded `dabula://import?p=...` or `dabula://enroll?p=...` link inside surrounding prose, or
+2. A standalone `dabula1:...` token delimited by whitespace or common punctuation (`(...)`, `[...]`, quotes, commas).
+
+---
+
+## 3. Smart Network Replacement (Root CA / Issuer Matching)
+
+Re-issuing a phone profile (for example after rotating a Sub-CA or extending expiry) does **not** force you to reconfigure your device:
+
+1. `QrPayloadMatcher` inflates the TLV payload and hashes the Root CA certificate (`TAG_ROOT_CA_CERT = 0x04`) and Issuer certificate (`TAG_ISSUER_CERT = 0x05`) with SHA-256.
+2. If an existing saved network shares the same CA/Issuer fingerprint (or, as a fallback, the same VPN IP and certificate/network name), Dabula prompts:
+   **"Update existing network?"**
+   - **Update `"<name>"`** *(primary)*: replaces the stored `dabula1:` credentials, VPN IP, certificate name, expiry timestamp, and cached exits **in place**, preserving your custom network label, per-app split rules, per-app custom exit rules, and local domain routes. If that network is currently enabled and the VPN is running, the tunnel automatically restarts to apply the new credentials.
+   - **Add as new** *(secondary)*: imports the profile as an independent network slot (up to 8 active networks).
+
+---
+
+## 4. On-Device Security & Certificate Lifecycle
+
+- **Android Keystore Encryption:** All stored profiles, private keys, sync tokens, and routing preferences are saved in `EncryptedSharedPreferences` backed by an Android Keystore `MasterKey`.
+- **Backup Disabled:** `android:allowBackup="false"` and restrictive `data_extraction_rules.xml` prevent ADB or cloud backups from extracting VPN keys.
+- **Screen Capture Protection (`FLAG_SECURE`):** `QrScanActivity` sets `WindowManager.LayoutParams.FLAG_SECURE` so sensitive QR screens, pasted payloads, and recent-apps thumbnails cannot be screenshotted or recorded.
+- **Loopback-Only Web Security:** `android:usesCleartextTraffic="false"` and `network_security_config.xml` block arbitrary cleartext HTTP while permitting local loopback (`127.0.0.1`) solely for embedded diagnostics.
+- **Certificate Expiry Badges:** In **Networks** (`NetworksBottomSheet`), Dabula displays a warning badge when a certificate expires within **7 days** (`Expires in X d`) and an error badge (`Certificate expired`) once `notAfter` passes.
+
+---
+
+## 5. Revocation (`POST /api/phones/revoke` & Kill ALL)
+
+When a phone is lost or decommissioned:
+
+- **Single device revocation:** Click **Revoke** next to the device in `vpn_panel` → **Phones**, or call the API:
+
+  ```sh
+  curl -sS -X POST http://127.0.0.1:4288/api/phones/revoke \
+    -H "Content-Type: application/json" \
+    -H "X-CSRF-Token: <csrf-token>" \
+    -d '{"name":"phone-alice"}'
+  ```
+
+- **Emergency mass revocation (Kill ALL):** In `vpn_panel` → **Phones**, use **Revoke ALL** to advance `revokeAllBefore`, invalidating every phone certificate issued prior to the cutoff timestamp in one action.
+- **Immediate propagation:** Trigger **Sync** (or wait for Control Plane / peer phone-registry sync). Active lighthouses and exits drop revoked fingerprints immediately, and Dabula Android's sync status displays **Certificate revoked** if that device's cert is invalidated.
+
+
+=== FILE: docs/en/routing-and-dns.md ===
+
+# Routing, Multi-Network Mux & Mesh DNS
+
+Dabula VPN for Android runs a full multi-network Nebula overlay engine (`MultiNode`) inside a single Android `VpnService` TUN interface (`100.64.250.2`), giving you per-network failover, per-app UID routing, and split-horizon `*.mesh` DNS without root.
+
+---
+
+## 1. Multi-Network Mux (`MultiNode`)
+
+You can import and run up to **8 concurrent Nebula networks** simultaneously over one Android VPN tunnel:
+
+- Open **Networks** from the top-left pill on **Home** or **More → Networks** (`NetworksBottomSheet`).
+- Toggle individual networks **On/Off** (maximum 8 enabled at once; if you import a 9th, it is saved disabled until you turn another off).
+- **Default Network:** Tap **Set Default** on any enabled network. All traffic—unless overridden by a per-app rule or domain route—exits through the Default network. Switching the default network applies live while connected.
+- **Rename / Delete:** Rename any network locally for readability or delete it (which also cleans up or remaps app routes targeting that network).
+- **Roaming-Aware Underlay:** `UnderlyingNetworkSelector` tracks validated physical networks (`NET_CAPABILITY_INTERNET`, `NET_CAPABILITY_NOT_VPN`), binds protected underlay sockets to the best Wi-Fi or cellular uplink, and triggers a debounced `rebind()` on handoff.
+
+---
+
+## 2. Exit Selection, Failover & Exit Groups
+
+On **Home**, each enabled network lists its available exit gateways (for example `eu-fi-1` at `10.100.0.1`, `de-fra-1` at `10.100.0.2`, `us-nyc-1` at `10.100.0.3`):
+
+- **`Auto (Fastest)`:** Uses Dabula's Active-Standby exit selector to pick the healthiest lowest-latency exit automatically and fail over if packet loss or probe failures occur.
+- **Manual Pin:** Tap any exit card to strictly pin traffic for that network to that exit (and switch that network to Default if you tapped an exit under a secondary network).
+- **Exit Groups (`Group` button):**
+  - Tap **Group** next to **Exit nodes** to open `ExitGroupBottomSheet`.
+  - Check a subset of exits (or tap a **Network preset** synced from your Control Plane, such as `eu-exits`).
+  - `Auto` mode and failover only rotate among checked exits; unchecked nodes remain connected as Nebula relays and mesh peers.
+- **Path, Latency & Loss Telemetry:** Each exit card displays:
+  - **`Direct`** or **`via <relay>`** (or multi-hop relay chain)
+  - **RTT (`ms`)** and **packet loss (`loss X%`)**
+  - **Active** / **Offline** / **Not in group** status badges
+
+---
+
+## 3. Per-App Split Routing (`Apps` Tab)
+
+![Per-App Routing and Custom Exits](../assets/android-apps-en.png)
+
+Open the **Apps** tab (or use the quick toggle on **Home**) to control which Android apps use the VPN and which exit they use.
+
+### Global Split Modes
+
+| Mode | Behavior | Applies |
+| --- | --- | --- |
+| **All apps** (`SplitMode.ALL`) | Every installed app routes through the Default network & exit. | TUN builder (`reapplySplit`) |
+| **All except selected** (`SplitMode.EXCLUDE_SELECTED`) | All apps use VPN except apps explicitly set to **Direct (Bypass VPN)**. | TUN builder (`addDisallowedApplication`) |
+| **Selected only** (`SplitMode.INCLUDE_ONLY`, Whitelist) | Only explicitly selected apps enter the VPN tunnel; all others bypass directly. | TUN builder (`addAllowedApplication`) |
+
+- **Home Quick Toggle:** Switch between **All apps** and **Selected only** right from the **Home** tab; your existing excluded/included app lists are preserved when toggling back and forth.
+- **Self-Exclusion Invariant:** `org.dabula.vpn` is **always** excluded from TUN capture (`SplitTunnelConfig`) so Nebula underlay UDP sockets and loopback WebViews (`127.0.0.1:4280`, `127.0.0.1:4288`) never loop through the tunnel.
+- **Pending Bypass Apply Bar:** Adding or removing **Direct** / **Selected only** apps modifies Android's OS-level TUN package list, which requires rebuilding the `VpnService` descriptor. Dabula batches these edits into a bottom bar (**`X bypass changes pending` · `Undo` · `Apply`**) so you can configure multiple apps and reconnect once when ready.
+
+### Filtering & Search
+
+Inside **Apps**:
+- Search by app name or package ID (`org.example.app`).
+- Filter using chips: **All**, **Modified**, **Direct**, and **Custom exit**.
+- Toggle **Show system apps** from the `⋮` overflow menu to route or bypass system components and browsers.
+
+### Live Per-App Custom Exits (Android 10+ / API 29+, Zero Reconnect!)
+
+Tap any app row to open `AppRouteBottomSheet` and choose:
+1. **Default VPN** — Follows the primary network and exit chosen on **Home**.
+2. **Direct (Bypass VPN)** — Excludes the app from the TUN interface (queued for **Apply**).
+3. **Custom exit** *(Android 10+ / API 29+)* — Pin the app to a specific **Network** (e.g., `example-mesh` vs. a work mesh) and optionally **Auto on this network** or one or more specific exits (e.g., `de-fra-1`).
+
+Custom exit and custom network rules are pushed **live** to the gVisor/TUN stack via `Node.setAppRoutes` (`Node.setAppExitRules` UID mapping) **with zero tunnel reconnect**.
+
+> [!NOTE]
+> Android assigns UIDs per app; if multiple packages share the same `android:sharedUserId`, Dabula displays a notice in the route sheet because UID-level custom exit rules apply to all packages sharing that UID.
+
+---
+
+## 4. Local Mesh DNS (`100.64.250.53`) & Domain Routes
+
+Configure split DNS and domain-based steering under **More → Domains & DNS** (`DomainRoutesBottomSheet`):
+
+### Local Mesh DNS Toggle
+
+- **When enabled:** Android TUN configures **`100.64.250.53`** as the tunnel DNS server. Inside the Go core, embedded MeshDNS intercepts port 53 queries inside the TUN:
+  - Resolves **`*.mesh`** hostnames (for example `eu-fi-1.mesh`, `cp.example.com` if mapped, or synced mesh hosts) locally without leaking queries to public resolvers.
+  - Evaluates domain routing rules and dynamically injects TTL-bounded split routes into `exit_client`.
+- **When disabled:** The TUN uses fallback public DNS servers (`1.1.1.1` and `8.8.8.8` for IPv4; `2606:4700:4700::1111` and `2001:4860:4860::8888` for IPv6 profiles), and IPv4-only tunnels attach an IPv6 sinkhole ULA (`fd00:dab0::2/128` + `::/0`) to prevent IPv6 leaks.
+- Toggling **Local Mesh DNS** while connected restarts the TUN once to update Android's `VpnService.Builder` DNS servers.
+
+### Synced & Local Domain Rules
+
+Each network maintains two sets of domain rules (applied live without reconnecting via `setDomainRoutes`):
+
+1. **Synced rules** *(read-only, marked with a `Synced` badge)*: Pushed by your Control Plane bundle.
+2. **Local domain rules**: Added on-device via **+ Add rule** for exact domains (`example.org`) or wildcards (`*.example.org`). If a local rule uses the same pattern as a synced rule, the local rule overrides it.
+
+Each rule targets one of three actions:
+- **Direct** — Route matching domain traffic outside the exit tunnel.
+- **Exit group** — Steer matching domains through a synced exit group (e.g., `eu-exits`).
+- **Exit IP** — Steer matching domains through a specific exit node IP (e.g., `10.100.0.2`; cannot target the network's own VPN IP).
+
+
+=== FILE: docs/en/tools-and-sync.md ===
+
+# Diagnostics, Embedded Tools & Live Sync
+
+Dabula VPN includes built-in traffic telemetry, an isolated gVisor exit speed/IP tester, loopback-hardened web diagnostics, Ed25519-signed Control Plane sync, and a cryptographically verified self-updater.
+
+---
+
+## 1. Traffic Stats (`Stats` Tab)
+
+![Stats Tab and Built-In Exit Load Test](../assets/android-stats-loadtest-en.png)
+
+Open the **Stats** tab to inspect live and historical tunnel usage stored locally on-device in SQLite (`StatsDatabase`, 90-day retention):
+
+- **Live Speed Chart:** Real-time download (`↓`) and upload (`↑`) throughput chart with selectable windows: **`1m`**, **`15m`**, and **`1h`**.
+- **Traffic History:** Bar chart and period totals (`↓` / `↑`) across **`24h`**, **`7d`**, and **`30d`**.
+- **Network Filter Chips:** Filter all history charts and breakdowns by **All** or any individual saved network.
+- **Breakdowns:**
+  - **By network & exit:** Per-gateway RX/TX totals (including `Direct` traffic).
+  - **Top apps:** Top **15** apps by combined traffic volume, resolved to app icons and names (with `System` and `Unknown / Other` grouping where applicable).
+- **Reset Stats:** Tap **Reset stats** at the bottom of the screen to clear recorded device traffic history after confirmation.
+
+---
+
+## 2. Built-In gVisor Exit Load Test
+
+Verify real-world speed, latency, path, and public egress IP without affecting other running apps (**More → Exit Load Test**):
+
+- **3 Presets:**
+  1. **Active exit (2 MB):** Runs a 2-concurrency `1048576`-byte test (`timeout_sec: 20`, `check_ip: true`) against the currently active exit.
+  2. **All exits (1 MB each):** Benchmarks every configured exit on the active network sequentially (`concurrency: 1`, `timeout_sec: 15`, `check_ip: true`).
+  3. **30s stress (active):** Runs a sustained 30-second throughput test (`duration_sec: 30`, `concurrency: 2`, `check_ip: true`) and records a per-sample timeline.
+- **Report Metrics:**
+  - **Path:** `direct` or `via <relay>`
+  - **External IP (`IP:`):** Public egress IP seen by the exit (`check_ip`)
+  - **Throughput & Latency:** Average `Mbps`, `TTFB` in `ms`, total bytes, and `chunks ok / failed`
+  - **Copy Report:** Tap **Copy report** to copy the formatted text summary to your clipboard.
+
+---
+
+## 3. Embedded Web Tools (`Mesh Map` & `Advanced Web Panel`)
+
+![Embedded Mesh Map WebView](../assets/android-webtool-map-en.png)
+
+Open **More → Mesh Map** or **More → Advanced Web Panel (:4288)** to launch `WebToolActivity`:
+
+- **Loopback-Only Isolation (`LoopbackUrlValidator`):** The embedded `WebView` enforces `allowFileAccess = false`, `allowContentAccess = false`, `MIXED_CONTENT_NEVER_ALLOW`, and intercepts every main-frame and subresource request—permitting **only** `http://127.0.0.1:<allowed-port>` (baseline ports `4280` for Mesh Map at `/map` and `4288` for `vpn_panel`, plus any active network's declared loopback status/panel ports). Any attempt to navigate externally is blocked (`403 Forbidden` / toast warning).
+- **Multi-Network Switcher:** When 2 or more networks are running, a chip bar at the top lets you switch which network's loopback panel or map is displayed.
+- **Automatic Language Propagation:** `WebToolActivity` appends `?lang=en` or `?lang=ru` to match your selected in-app language (`System / English / Русский`).
+- **Auto-Retry & Refresh:** If the Go engine is still warming up its loopback listener, `WebToolActivity` performs an automatic retry and provides a toolbar **Refresh** button.
+
+---
+
+## 4. Live Engine Logs (`LogsBottomSheet`)
+
+Open **More → Live Logs** to inspect the buffered Nebula/Dabula engine log stream in real time:
+
+- Displays severity and log lines emitted by the embedded `dabula.aar` core (`onLog`).
+- **Copy:** Copies all buffered log lines to the clipboard.
+- **Share:** Opens the Android share sheet (`ACTION_SEND`) to send logs to an admin or issue report.
+- **Clear:** Clears the in-memory log buffer.
+
+---
+
+## 5. Control Plane Live Sync & Certificate Auto-Renewal
+
+![More Tab with Control Plane Live Sync](../assets/android-more-sync-en.png)
+
+When a network is linked to a Dabula Control Plane (`https://cp.example.com` + Ed25519 public key), **More → Config Sync** keeps exit groups, domain routes, and certificates synchronized automatically:
+
+### Setup & Verification
+
+- Control Plane parameters are normally populated from your provisioned profile, or can be viewed/edited under **More → Control plane sync** (`Control plane URL`, 32-byte Base64 `Ed25519 public key`, `network ID`, and `node ID`).
+- Every fetched bundle is verified against the pinned **Ed25519** public key before being parsed or applied.
+
+### Dead Man's Switch & Manual Confirmation Gate
+
+- **45s Dead Man's Switch:** After applying a new remote revision (`rev #N`), the core monitors Control Plane reachability. If connectivity fails within the watchdog window, it automatically rolls back to the last known good revision (`lastGoodRev`) and surfaces **`Rollback: <reason>`** on the **More** tab.
+- **Manual Confirmation Gate:** Toggle **Confirm config updates manually** in **More** if you prefer to review remote revisions before applying them. When a new revision arrives, a banner appears (**`Update rev #N ready`**) with **Approve** and **Dismiss** buttons.
+- **Check Now:** Tap **Check now** while connected to poll the Control Plane immediately.
+
+### Silent Certificate Auto-Renewal
+
+- Before your phone certificate expires, Control Plane sync can silently renew it in-mesh via `onCertRenewed`:
+  1. Android validates the renewed `dabula1:` payload with `Mobile.inspectQR`.
+  2. `ProfileStore.replaceNetworkQr` updates the encrypted credentials and `certUntil` expiry date in place without dropping your app/domain rules.
+  3. If renewal validation or storage fails, Dabula logs the error, shows it in sync status, and posts a **`Certificate renewal failed`** notification so you never get silently locked out.
+
+---
+
+## 6. Verified In-App Self-Updater
+
+Open **More → App update** (or tap when the **`New`** badge appears from the 24-hour background check):
+
+1. Fetches release metadata strictly over **HTTPS** from `https://api.github.com/repos/nikgrebnev/dabula-android/releases/latest` (ignoring drafts and prereleases).
+2. Compares semantic versions (`SemVer`).
+3. Fetches the release's `SHA256SUMS` (or inline release-note SHA-256) and downloads the `.apk` into a private staging cache, blocking any non-HTTPS redirect.
+4. Enforces **four security gates** before invoking Android's `FileProvider` installer:
+   - **SHA-256 checksum match** (deletes staged file on mismatch or missing checksum)
+   - **Anti-downgrade check:** `candidate.longVersionCode > installed.longVersionCode`
+   - **Signing-certificate pin:** candidate APK signing certificate digests must exactly match the currently installed Dabula APK
+   - **Package ID check:** must match `org.dabula.vpn`
+
+---
+
+## 7. Quick Settings Tile
+
+`DabulaTileService` integrates with Android's system Quick Settings panel:
+
+- **One-tap Connect / Disconnect:** Starts `DabulaVpnService` directly if a profile exists and Android VPN permission is already granted; otherwise opens `MainActivity` to complete setup or grant permission.
+- **Live Subtitle (Android 10+):** Reflects `Off`, `Connecting…`, or `On (<active exit>)`, updating automatically whenever exits fail over or you switch gateways.
+
+
+=== FILE: docs/en/constructor.md ===
+
+# Interactive Android Provisioning & QR Constructor
+
+The **Android Provisioning & QR Constructor** is a standalone, zero-backend browser tool that lets you compose `dabula1:` profiles, `dabula://` deep links, `phone_vpn:` server configs, and Sub-CA PKI commands offline without uploading keys to any server.
+
+![Interactive Android Provisioning & QR Constructor](../assets/constructor-en.png)
+
+---
+
+## 1. Opening the Constructor (Online or Offline)
+
+- **Online (GitHub Pages):** [https://nikgrebnev.github.io/dabula-android/constructor/](https://nikgrebnev.github.io/dabula-android/constructor/)
+- **Offline / Local:** Open [`../constructor/index.html`](../constructor/index.html) directly in any modern browser (`file://` or `python3 -m http.server` inside `docs/`).
+
+All QR generation, TLV/Base64 encoding, and YAML rendering run **100% client-side in pure JavaScript**—zero network requests, zero server uploads.
+
+---
+
+## 2. Starting from Presets
+
+Pick a baseline preset at the top of the constructor to pre-fill network topology, exits, and isolation settings, then customize:
+
+- **Single-Region Exit Mesh (`example-mesh`):** 1 lighthouse + exit (`eu-fi-1`, `10.100.0.1` at `198.51.100.10:4242`) with phone pool `10.100.0.128/26`.
+- **Multi-Region Exit Mesh:** Multiple exits (`eu-fi-1` `10.100.0.1`, `de-fra-1` `10.100.0.2`, `us-nyc-1` `10.100.0.3`) with `Auto (Fastest)` failover and exit groups.
+- **Control Plane + Mesh DNS:** Pre-configures `https://cp.example.com`, Ed25519 sync public key placeholder, `*.mesh` DNS suffix, and synced domain routes.
+
+---
+
+## 3. Building `dabula1:` Payloads & `dabula://` Links
+
+Fill in or paste your node's certificate material and mesh topology:
+
+1. **Identity & PKI:** Device name (e.g., `phone-alice`), assigned VPN IP (`10.100.0.201/24`), leaf cert/key, Root CA (`ca.crt`), and optional Sub-CA (`phone-subca.crt`).
+2. **Lighthouses & Exits:** Lighthouse mesh IP + public endpoint (`10.100.0.1` -> `198.51.100.10:4242`) and exit gateway IPs/names (`eu-fi-1`, `de-fra-1`, `us-nyc-1`).
+3. **Output Formats Generated Live:**
+   - **Scannable QR Code:** Rendered on-screen for immediate scanning with Dabula VPN's CameraX/ZXing scanner (or right-click/save PNG for **Pick image**).
+   - **Raw `dabula1:...` Token:** Copyable text string for **Paste code** or Android Share.
+   - **Deep Link (`dabula://import?p=dabula1:...`):** Clickable or shareable URI (`import` or `enroll` host) that launches Dabula VPN directly.
+
+---
+
+## 4. Generating Server-Side `phone_vpn:`, Sub-CA CLI & Domain Routes YAML
+
+Alongside the client QR bundle, the constructor outputs matching server-side artifacts so gateway and phone configs stay aligned:
+
+1. **2-Level Sub-CA PKI Commands:**
+   ```sh
+   nebula-cert sign-subca \
+     -ca-crt ca.crt -ca-key ca.key \
+     -name "example-mesh-phone-subca" \
+     -networks "10.100.0.128/26" \
+     -unsafe-networks "0.0.0.0/0" \
+     -groups "phones,exit-guests" \
+     -duration 8760h \
+     -out-crt phone-subca.crt -out-key phone-subca.key
+   ```
+2. **`phone_vpn:` + Isolation YAML:** Ready-to-paste `phone_vpn:` block, `isolated_exit_cidrs`, and `exit_nat_only: true` firewall rules.
+3. **Domain Routes YAML:** Starter `domain_routes:` rules (for example `*.mesh`, `*.example.org -> direct`, or `exit_group`) compatible with Control Plane bundles and `mesh_dns`.
+
+---
+
+## 5. Pairing with Dabula Desktop `vpn_panel`
+
+For day-to-day phone fleet operations after your Sub-CA is deployed on an issuer node, use Dabula's desktop **`vpn_panel`** (`http://127.0.0.1:4288` → **Phones** card) alongside the constructor:
+
+- Use the **Constructor** when bootstrapping a brand-new `example-mesh` network, testing `dabula1:` / `dabula://` payloads offline, or generating initial `phone_vpn:` + Sub-CA YAML/CLI scripts.
+- Use **`vpn_panel` → Phones** (`POST /api/phones/issue`, `reissue`, `rename`, `revoke`, and **Revoke ALL**) to allocate sequential IPs from `pool_cidr`, persist `phones.json`, rotate certificates without touching `ca.key`, and sync revocations across mesh peers.
+
+See also: [Core Dabula Config Constructor](https://nikgrebnev.github.io/dabula/en/constructor/) in the [Core Dabula Docs](https://nikgrebnev.github.io/dabula/).
+
+
+=== FILE: docs/en/building.md ===
+
+# Building from Source
+
+This guide covers building the Go mobile core (`dabula.aar`), running unit tests and Android Lint, producing signed release APKs, and verifying the zero-Google-Play-Services build contract.
+
+---
+
+## 1. Prerequisites
+
+| Tool | Version / Configuration | Notes |
+| --- | --- | --- |
+| **JDK** | JDK 17+ (verified with **Zulu JDK 21**) | Set `JAVA_HOME` (`compileOptions` / `kotlinOptions` target JVM 17). |
+| **Android SDK** | Compile/Target SDK **35**, Min SDK **26** | Set `ANDROID_HOME` (e.g. `$HOME/Library/Android/sdk`). |
+| **Android NDK** | Installed under `$ANDROID_HOME/ndk/<version>` | Required only when rebuilding `dabula.aar`; `build-aar.sh` auto-selects the latest installed NDK if `ANDROID_NDK_HOME` is unset. |
+| **Go & `gomobile`** | **Go 1.24+** and `golang.org/x/mobile/cmd/gomobile` | Required only when rebuilding `app/libs/dabula.aar` from `nikgrebnev/nebula`. |
+
+---
+
+## 2. Syncing the Go Mobile Core (`./scripts/sync-aar.sh`)
+
+`dabula-android` embeds the Dabula / Nebula Go engine (`app/libs/dabula.aar`), built from the companion `nikgrebnev/nebula` repository (`dabula/v1.12` branch):
+
+```sh
+git clone -b dabula/v1.12 https://github.com/nikgrebnev/nebula.git ../nebula-upstream-work
+./scripts/sync-aar.sh
+```
+
+If your Nebula checkout lives in another directory, pass `NEBULA_DIR`:
+
+```sh
+NEBULA_DIR=/path/to/nebula ./scripts/sync-aar.sh
+```
+
+### What `scripts/sync-aar.sh` and `mobile/build-aar.sh` Do
+
+1. Invokes `../nebula-upstream-work/mobile/build-aar.sh --out app/libs/dabula.aar`.
+2. Stages the Go source in a temporary directory without `.git` so `gomobile` does not leak local workspace paths into Go `BuildInfo`.
+3. Runs `gomobile bind` with:
+   - `-trimpath -ldflags="-s -w"` (reproducible stripped binary without local paths)
+   - `-target=android/arm64` (`arm64-v8a`)
+   - `-androidapi=26` (Android 8.0+)
+   - `-javapkg=org.dabula.vpn.core`
+
+---
+
+## 3. Running Tests & Building Debug / Release APKs
+
+All Gradle tasks run from the `dabula-android` repository root:
+
+```sh
+# Unit tests + Debug APK + Release APK
+./gradlew :app:testDebugUnitTest :app:assembleDebug :app:assembleRelease
+```
+
+You can also run Android Lint:
+
+```sh
+./gradlew lintDebug
+```
+
+- **Debug APK output:** `app/build/outputs/apk/debug/app-debug.apk` and automatically copied to **`dabula.apk`** at the repository root by the `copyDebugApk` task.
+- **Release APK output:** `app/build/outputs/apk/release/app-release.apk` (with R8 minification `isMinifyEnabled = true` and `isShrinkResources = true` enabled).
+
+---
+
+## 4. Configuring Release Signing (`local.properties`)
+
+`app/build.gradle.kts` resolves release signing credentials from **gitignored `local.properties`** first, falling back to environment variables:
+
+```properties
+DABULA_KEYSTORE_PATH=/path/to/release.jks
+DABULA_KEYSTORE_PASSWORD=your-store-password
+DABULA_KEY_ALIAS=dabula
+DABULA_KEY_PASSWORD=your-key-password
+```
+
+> [!CAUTION]
+> **Never commit** keystores, passwords, or `local.properties` to git. Notice also that the in-app self-updater (`UpdateChecker.verifyApkSigningCerts`) pins future updates to the signing certificate of the installed APK—always sign official releases with the same release key.
+
+If no signing properties are configured, `./gradlew :app:assembleRelease` still compiles an unsigned release APK.
+
+---
+
+## 5. Verifying Zero Play Services / MLKit / Firebase
+
+Dabula VPN guarantees zero proprietary Google SDKs or telemetry:
+
+1. **Dependencies (`app/build.gradle.kts`):** Only AndroidX (`core-ktx`, `appcompat`, `material`, `constraintlayout`, `fragment-ktx`, `recyclerview`, `lifecycle-runtime-ktx`, `webkit`, `security-crypto`), CameraX (`camera-core`, `camera-camera2`, `camera-lifecycle`, `camera-view`), `com.google.zxing:core` (pure-Java QR decoding), `kotlinx-coroutines-android`, and `app/libs/dabula.aar`.
+2. **Verify resolved dependency graph:**
+
+   ```sh
+   ./gradlew :app:dependencies --configuration releaseRuntimeClasspath \
+     | grep -iE "play-services|gms|firebase|mlkit|crashlytics|analytics" || echo "Clean: zero Play Services / Firebase / MLKit"
+   ```
+
+3. **Manifest & network checks (`app/src/main/AndroidManifest.xml`):**
+   - `android:allowBackup="false"`
+   - `android:usesCleartextTraffic="false"` with `network_security_config.xml` permitting loopback `127.0.0.1` only.
+   - No `com.google.android.gms.*` metadata or permissions.
+
+
+=== FILE: docs/en/troubleshooting.md ===
+
+# Troubleshooting
+
+Practical fixes for common Android OS, routing, DNS, QR import, and sync issues in **Dabula VPN for Android**.
+
+---
+
+## 1. "Block connections without VPN" Breaks Split-App (`Direct`) Rules
+
+**Symptom:** Apps configured as **Direct (Bypass VPN)** or unselected in **Selected only** (Whitelist) mode have no internet connectivity at all, even though the VPN is connected.
+
+**Cause:** Android's system-level **"Block connections without VPN"** toggle inside Android **Settings → Network & internet → VPN → Dabula VPN** acts as a strict OS killswitch that drops *any* socket bypassing the TUN interface—including apps intentionally excluded via `addDisallowedApplication`.
+
+**Fix:**
+1. Open **More → Always-on VPN** (or Android **Settings → Network & internet → VPN → Dabula VPN** gear icon).
+2. Keep **Always-on VPN** enabled if desired, **but turn OFF "Block connections without VPN"**.
+3. Re-test your bypassed apps.
+
+---
+
+## 2. Background Disconnects / Battery Optimization (Doze)
+
+**Symptom:** The tunnel drops after the screen locks for several minutes, or `Auto` failover / background sync stalls while the phone is in your pocket.
+
+**Cause:** Aggressive OEM battery savers (Xiaomi MIUI/HyperOS, Samsung OneUI, Oppo/OnePlus ColorOS, Huawei EMUI) throttle or kill `DabulaVpnService` in Doze mode.
+
+**Fix:**
+1. Open Android **Settings → Apps → Dabula VPN → App battery usage** (or **Battery**).
+2. Set battery mode to **Unrestricted** (disable optimization / background limits).
+3. On OEM skins with autostart managers, enable **Auto-start** / **Lock in Recents** for **Dabula VPN**.
+
+---
+
+## 3. Per-App Custom Exit Unavailable
+
+**Symptom:** Inside the **Apps** tab route sheet, **Custom exit** is disabled with *"Requires Android 10 or newer"*, and **More** shows *"Per-app custom exits: Android 10+ required"*.
+
+**Cause:** Assigning individual apps to specific Nebula networks or exit IPs without reconnecting uses Android 10 (API 29+) UID socket/connection owner attribution (`ConnectivityManager`).
+
+**Behavior by Android Version:**
+- **Android 8.0–9 (API 26–28):** Tunnel works normally, and global per-app split tunneling (**All apps**, **All except selected**, **Selected only**) works via `VpnService.Builder` package allow/disallow lists. Per-app custom exit pinning is unavailable.
+- **Android 10+ (API 29+):** Full live per-app custom network & custom exit rules via `Node.setAppRoutes`.
+
+---
+
+## 4. QR Scan or `dabula://` Deep Link Fails
+
+**Symptom:** Scanning a QR code, opening a `dabula://import?p=...` link, or sharing text fails with *"Invalid Dabula QR code"* or *"No valid Dabula profile found"*.
+
+**Checklist:**
+1. **Payload format & limits:** Must start with `dabula1:` (for raw/QR) or `dabula://import?p=dabula1:...` / `dabula://enroll?p=dabula1:...`. Tokens larger than 128 KB (or 64 KB decompressed) are rejected.
+2. **Truncated share text:** Messengers sometimes wrap or truncate long base64url strings. Try sharing as a **file/link**, or copy the full `dabula1:...` token and use **Paste code → Paste from clipboard** inside the QR screen.
+3. **Camera permission denied or blurry screen:** Tap **Pick image** to decode a saved QR screenshot from your gallery, or tap the preview to trigger manual focus and toggle **Flash** / **Zoom**.
+4. **Wrong issuer / untrusted CA on gateway:** If the profile imports cleanly but handshakes time out, verify that all lighthouses (`198.51.100.10:4242`) and exits (`eu-fi-1`, `de-fra-1`) trust **both** `ca.crt` and `phone-subca.crt` in `pki.ca`.
+
+---
+
+## 5. Control Plane Rollback, Dead Man's Switch & Renewal Errors
+
+**Symptom:** **More → Config Sync** shows **`Rollback: <reason>`**, **`Sync error: ...`**, or you receive a **`Certificate renewal failed`** notification.
+
+**What happened & how to fix:**
+- **Dead Man's Switch Rollback:** After applying a new remote revision, the core lost reachability to `https://cp.example.com` within the 45-second watchdog window and automatically reverted to `lastGoodRev` so you stay connected. Check your Control Plane reachability, exit routing, or topology diff on the server, then tap **Check now** in **More**.
+- **Ed25519 / Config Mismatch:** Open **More → Control plane sync** and confirm the **Control plane URL**, 32-byte Base64 **Ed25519 public key**, **network ID**, and **node ID** match the server.
+- **Manual Confirmation Pending:** If **Confirm config updates manually** is enabled, tap **Approve** on the **`Update rev #N ready`** banner in **More**.
+- **Certificate Revoked or Renewal Failed:** Check **Live Logs** for details. If the certificate was revoked on the server (`POST /api/phones/revoke` or **Revoke ALL**), re-issue a fresh QR/link from `vpn_panel` → **Phones** and import it—smart CA matching will update your existing network in place.
+
+---
+
+## 6. DNS Leaks or `*.mesh` Domains Not Resolving
+
+**Symptom:** Hostnames like `eu-fi-1.mesh` fail to resolve, or domain routing rules under **Domains & DNS** have no effect.
+
+**Fix:**
+1. **Enable Local Mesh DNS:** Open **More → Domains & DNS** and ensure **Local Mesh DNS (`*.mesh` & domain routing)** (`100.64.250.53`) is turned **ON**. (Toggling it while connected briefly restarts the TUN to update Android's DNS server list.)
+2. **Disable Android Private DNS (DoT) Override:** Android's system **Settings → Network & internet → Private DNS** (for example set to `dns.google` or `one.one.one.one`) sends DNS-over-TLS directly to port 853, bypassing the tunnel's `100.64.250.53:53` resolver. Set **Private DNS** to **Off** (or **Automatic** only if your carrier/Wi-Fi doesn't hijack it; **Off** guarantees `100.64.250.53` handles all tunnel queries).
+
+---
+
+## 7. Collecting Logs & Diagnostics for Bug Reports
+
+Before reporting an issue on [GitHub](https://github.com/nikgrebnev/dabula-android):
+
+1. **Live Engine Logs:** Open **More → Live Logs** and tap **Copy** or **Share**. (Logs do not expose private keys, but always review before posting publicly.)
+2. **Exit Load Test:** Open **More → Exit Load Test**, run **All exits (1 MB each)**, and tap **Copy report** to attach real `Mbps`, `TTFB`, `chunks ok/failed`, path (`direct`/`via`), and external IP verification.
+3. **Mesh Map:** Open **More → Mesh Map** (`127.0.0.1:4280/map`) to check lighthouse connectivity, peer tunnels, and relay hops visually.
+
+

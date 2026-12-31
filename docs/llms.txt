@@ -1,0 +1,44 @@
+# Dabula VPN for Android
+
+> Dabula VPN for Android (`org.dabula.vpn`, `https://github.com/nikgrebnev/dabula-android`) is an open-source, zero-telemetry Material 3 Android client embedding the Dabula / Nebula Go core (`dabula.aar`), supporting up to 8 concurrent overlay networks over one Android `VpnService` TUN, per-app UID exit routing, `*.mesh` split-DNS, live Ed25519-signed Control Plane sync with Dead Man's Switch rollback and Sub-CA certificate auto-renewal, `dabula1:`/`dabula://` enrollment, and a verified GitHub Releases self-updater.
+
+## Start Here (For Agents)
+
+- [LLM Android Deployment & Provisioning Guide (EN)](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/llm/android-deployment.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/llm/android-deployment)): Deterministic zero-guessing runbook with hard Android/provisioning invariants, turnkey Sub-CA + Control Plane recipes, reproducible `dabula.aar`/APK build steps, and troubleshooting matrix.
+- [LLM Android Deployment & Provisioning Guide (RU)](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/llm/android-deployment.ru.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/llm/android-deployment.ru)): Russian mirror of the deterministic Android LLM deployment runbook.
+- [Provisioning & Runtime JSON Schema](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/llm/provisioning-schema.json) ([Pages](https://nikgrebnev.github.io/dabula-android/llm/provisioning-schema.json)): Draft 2020-12 JSON Schema covering `Dabula1Payload`, `MultiNodeConfig`, `DomainRouteRule`, `AppExitRule`, and `PhoneVpnServerConfig`.
+- [Latest Signed APK Release](https://github.com/nikgrebnev/dabula-android/releases/latest): Official signed Android APK and SHA-256 checksums verified by the in-app updater.
+
+## Machine-Readable Indexes, Schemas & Tools
+
+- [llms.txt (Raw)](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/llms.txt) ([Pages](https://nikgrebnev.github.io/dabula-android/llms.txt)): Compact `llmstxt.org` index of all EN, RU, and LLM docs, schema, constructor, and companion Dabula links.
+- [llms-full.txt (Raw)](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/llms-full.txt) ([Pages](https://nikgrebnev.github.io/dabula-android/llms-full.txt)): Consolidated single-file bundle of `llms.txt`, `docs/llm/android-deployment.md`, and all 7 English guides under `docs/en/`.
+- [provisioning-schema.json (Raw)](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/llm/provisioning-schema.json) ([Pages](https://nikgrebnev.github.io/dabula-android/llm/provisioning-schema.json)): Machine-readable Draft 2020-12 JSON Schema for Android provisioning and Go core bindings.
+- [Android Docs Portal](https://nikgrebnev.github.io/dabula-android/): Interactive multilingual (EN/RU) documentation portal on GitHub Pages.
+- [QR & Deep-Link Constructor](https://nikgrebnev.github.io/dabula-android/constructor/): Browser-based provisioning constructor and inspector for `dabula1:` / `dabula://` profiles.
+
+## English Documentation (`docs/en/`)
+
+- [Quickstart Guide](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/quickstart.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/quickstart)): Installation, Android VPN permissions, Always-On / Private DNS prerequisites, and enrolling your first `dabula1:` profile.
+- [Provisioning & Security](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/provisioning.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/provisioning)): CameraX + ZXing QR scanning, `dabula://import` / `dabula://enroll`, `ACTION_SEND`, CA-fingerprint matching, Keystore encryption, and verified APK updates.
+- [Routing, Multi-Network Mux & Mesh DNS](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/routing-and-dns.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/routing-and-dns)): Up to 8 concurrent networks in one `VpnService` TUN, per-app split tunneling, live `Node.setAppExitRules`, Exit Groups, domain routes, and `100.64.250.53` `*.mesh` DNS.
+- [Diagnostics, Embedded Tools & Live Sync](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/tools-and-sync.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/tools-and-sync)): Loopback Mesh Map (`127.0.0.1:4280/map`), Web Panel (`127.0.0.1:4288`), Load Test, Live Logs, Control Plane Ed25519 sync, and Sub-CA auto-renewal.
+- [Interactive Android Provisioning & QR Constructor](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/constructor.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/constructor)): Guide to the standalone browser `dabula://` / QR constructor and payload validator.
+- [Building from Source](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/building.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/building)): Building `app/libs/dabula.aar` via `scripts/sync-aar.sh` (`gomobile bind -trimpath`) and Gradle unit tests / debug & release APKs.
+- [Troubleshooting](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/en/troubleshooting.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/en/troubleshooting)): Diagnosing Always-On "Block connections without VPN", Private DNS `*.mesh` bypasses, loopback WebView errors, sync rollbacks, and updater failures.
+
+## Russian Documentation (`docs/ru/`)
+
+- [Быстрый старт](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/quickstart.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/quickstart)): Установка, разрешения VPN, Always-On / Private DNS и импорт первого профиля `dabula1:`.
+- [Провижининг и безопасность](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/provisioning.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/provisioning)): Сканирование QR (CameraX + ZXing), `dabula://import` / `dabula://enroll`, `ACTION_SEND`, сопоставление по отпечатку CA, Keystore и проверка обновлений APK.
+- [Маршрутизация, мультисетевой Mux и Mesh DNS](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/routing-and-dns.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/routing-and-dns)): До 8 одновременных сетей в одном `VpnService` TUN, поприложенческий split-tunneling, `Node.setAppExitRules`, Exit Groups, доменные правила и `100.64.250.53` (`*.mesh`).
+- [Диагностика, встроенные инструменты и Live Sync](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/tools-and-sync.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/tools-and-sync)): Локальная карта сети (`127.0.0.1:4280/map`), Web Panel (`127.0.0.1:4288`), Load Test, логи, Ed25519-синхронизация и автообновление сертификатов.
+- [Интерактивный конструктор провижининга и QR](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/constructor.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/constructor)): Работа с автономным веб-конструктором `dabula://` и QR-профилей.
+- [Сборка из исходников](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/building.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/building)): Сборка `app/libs/dabula.aar` через `scripts/sync-aar.sh` (`gomobile bind -trimpath`) и Gradle-сборка APK.
+- [Устранение неполадок](https://raw.githubusercontent.com/nikgrebnev/dabula-android/main/docs/ru/troubleshooting.md) ([Pages](https://nikgrebnev.github.io/dabula-android/#/ru/troubleshooting)): Диагностика «Блокировать подключения без VPN», обхода `*.mesh` через Private DNS, ошибок WebView, откатов синхронизации и автообновления.
+
+## Companion Core Repository (`nikgrebnev/dabula`)
+
+- [Dabula Core LLM Index (`llms.txt`)](https://raw.githubusercontent.com/nikgrebnev/dabula/main/llms.txt): Authoritative `llmstxt.org` index for the Dabula / Nebula Go core, lighthouses, `exit_nat`, `phone_vpn`, and Control Plane.
+- [Dabula Core Repository](https://github.com/nikgrebnev/dabula): Core Go implementation (`main` branch; upstream-aligned mirror `nikgrebnev/nebula` on `dabula/v1.12`).
+- [Dabula Core Cluster Deployment Guide](https://raw.githubusercontent.com/nikgrebnev/dabula/main/docs/llm/cluster-deployment.md): Server-side lighthouse, exit gateway, Sub-CA, and Control Plane deployment runbook.
