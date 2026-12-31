@@ -36,6 +36,7 @@ import org.dabula.vpn.data.ProfileStore
 import org.dabula.vpn.databinding.BottomSheetDomainRoutesBinding
 import org.dabula.vpn.model.DomainRouteRule
 import org.dabula.vpn.model.DomainRouteValidator
+import org.dabula.vpn.model.SyncedRouteSetRef
 import org.dabula.vpn.vpn.DabulaVpnService
 import org.dabula.vpn.vpn.VpnStateBus
 import kotlin.math.roundToInt
@@ -122,6 +123,7 @@ class DomainRoutesBottomSheet : BottomSheetDialogFragment() {
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 VpnStateBus.syncStatusMap.collect {
+                    renderSyncedRouteSets()
                     renderSyncedRules()
                 }
             }
@@ -139,16 +141,156 @@ class DomainRoutesBottomSheet : BottomSheetDialogFragment() {
     }
 
     private fun renderAllRules() {
+        renderSyncedRouteSets()
         renderSyncedRules()
         renderLocalRules()
+    }
+
+    private fun renderSyncedRouteSets() {
+        val b = _binding ?: return
+        val ctx = requireContext()
+        val runtimeStatus = if (networkId.isNotEmpty()) VpnStateBus.syncStatusMap.value[networkId] else null
+        val routeSetStatus = runtimeStatus?.routeSetStatus
+        val sets = when {
+            routeSetStatus != null -> routeSetStatus.routeSets
+            runtimeStatus != null -> runtimeStatus.syncedRouteSets
+            networkId.isNotEmpty() -> store.loadSyncedRouteSets(networkId)
+            else -> emptyList()
+        }
+        val manifestRev = routeSetStatus?.manifestRev ?: 0L
+        val statusLine = when {
+            routeSetStatus?.pendingSync == true -> {
+                val blockers = routeSetStatus.blockingRouteSets.joinToString(", ").ifEmpty { "—" }
+                ctx.getString(R.string.domain_routes_route_sets_status_pending, sets.size, manifestRev, blockers)
+            }
+            routeSetStatus?.directSuppressed == true ->
+                ctx.getString(R.string.domain_routes_route_sets_status_suppressed, sets.size, manifestRev)
+            routeSetStatus?.stale == true ->
+                ctx.getString(R.string.domain_routes_route_sets_status_stale, sets.size, manifestRev)
+            else ->
+                ctx.getString(R.string.domain_routes_route_sets_status_ready, sets.size, manifestRev)
+        }
+        b.routeSetsStatusText.text = statusLine
+        b.routeSetsStatusText.visibility = if (sets.isNotEmpty() || routeSetStatus != null) View.VISIBLE else View.GONE
+
+        b.routeSetsContainer.removeAllViews()
+        if (sets.isEmpty()) {
+            b.routeSetsContainer.visibility = View.GONE
+            b.routeSetsEmptyText.visibility = View.VISIBLE
+            return
+        }
+        b.routeSetsContainer.visibility = View.VISIBLE
+        b.routeSetsEmptyText.visibility = View.GONE
+        for ((index, rs) in sets.withIndex()) {
+            b.routeSetsContainer.addView(
+                buildRouteSetCard(routeSet = rs, isLast = index == sets.lastIndex)
+            )
+        }
+    }
+
+    private fun buildRouteSetCard(routeSet: SyncedRouteSetRef, isLast: Boolean): View {
+        val ctx = requireContext()
+        val density = resources.displayMetrics.density
+        val surfaceContainer = ContextCompat.getColor(ctx, R.color.dabula_surface_container)
+        val outlineVariant = ContextCompat.getColor(ctx, R.color.dabula_outline_variant)
+        val onSurface = ContextCompat.getColor(ctx, R.color.dabula_on_surface)
+        val onSurfaceVariant = ContextCompat.getColor(ctx, R.color.dabula_on_surface_variant)
+
+        val card = MaterialCardView(ctx).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply {
+                if (!isLast) bottomMargin = (8f * density).roundToInt()
+            }
+            radius = 12f * density
+            cardElevation = 0f
+            strokeWidth = (1f * density).roundToInt().coerceAtLeast(1)
+            strokeColor = outlineVariant
+            setCardBackgroundColor(surfaceContainer)
+        }
+
+        val row = LinearLayout(ctx).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(
+                (14f * density).roundToInt(),
+                (10f * density).roundToInt(),
+                (10f * density).roundToInt(),
+                (10f * density).roundToInt()
+            )
+        }
+
+        val textCol = LinearLayout(ctx).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        }
+
+        val titleView = TextView(ctx).apply {
+            text = routeSet.name
+            setTextColor(onSurface)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        textCol.addView(titleView)
+
+        val actionLabel = when {
+            routeSet.action.equals(DomainRouteRule.ACTION_DIRECT, ignoreCase = true) ->
+                ctx.getString(R.string.domain_routes_rule_direct)
+            routeSet.exitGroup.isNotBlank() ->
+                ctx.getString(R.string.domain_routes_rule_group, routeSet.exitGroup.trim())
+            routeSet.via.isNotEmpty() ->
+                ctx.getString(R.string.domain_routes_rule_ip, routeSet.via.joinToString(", "))
+            else -> ctx.getString(R.string.domain_routes_rule_direct)
+        }
+        val typeLabel = routeSet.type.ifBlank { "asset" }
+        val metaBase = ctx.getString(R.string.domain_routes_route_set_meta, typeLabel, actionLabel)
+        val metaText = if (routeSet.optional) {
+            "$metaBase · ${ctx.getString(R.string.domain_routes_route_set_optional)}"
+        } else {
+            metaBase
+        }
+        val subView = TextView(ctx).apply {
+            text = metaText
+            setTextColor(onSurfaceVariant)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            maxLines = 1
+            ellipsize = TextUtils.TruncateAt.END
+        }
+        textCol.addView(subView)
+        row.addView(textCol)
+
+        val pill = TextView(ctx).apply {
+            text = ctx.getString(R.string.domain_routes_synced_badge)
+            setTextColor(ContextCompat.getColor(ctx, R.color.dabula_on_primary_container))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 11f)
+            setTypeface(typeface, android.graphics.Typeface.BOLD)
+            setBackgroundResource(R.drawable.bg_pill_rounded)
+            backgroundTintList = ContextCompat.getColorStateList(ctx, R.color.dabula_primary_container)
+            setPadding(
+                (8f * density).roundToInt(),
+                (2f * density).roundToInt(),
+                (8f * density).roundToInt(),
+                (2f * density).roundToInt()
+            )
+        }
+        row.addView(pill)
+
+        card.addView(row)
+        return card
     }
 
     private fun renderSyncedRules() {
         val b = _binding ?: return
         val synced = if (networkId.isNotEmpty()) {
-            VpnStateBus.syncStatusMap.value[networkId]?.syncedDomainRoutes
-                ?.takeIf { it.isNotEmpty() }
-                ?: store.loadSyncedDomainRoutes(networkId)
+            val runtimeStatus = VpnStateBus.syncStatusMap.value[networkId]
+            if (runtimeStatus != null) {
+                runtimeStatus.syncedDomainRoutes
+            } else {
+                store.loadSyncedDomainRoutes(networkId)
+            }
         } else {
             emptyList()
         }
@@ -365,9 +507,12 @@ class DomainRoutesBottomSheet : BottomSheetDialogFragment() {
         }
         container.addView(targetInput)
 
-        val presets = VpnStateBus.syncStatusMap.value[networkId]?.syncedPresets
-            ?.takeIf { it.isNotEmpty() }
-            ?: store.loadSyncedPresets(networkId)
+        val runtimeStatus = VpnStateBus.syncStatusMap.value[networkId]
+        val presets = if (runtimeStatus != null) {
+            runtimeStatus.syncedPresets
+        } else {
+            store.loadSyncedPresets(networkId)
+        }
         val groupSpinner = Spinner(ctx).apply {
             visibility = View.GONE
             val labels = presets.map { "${it.displayLabel()} (${it.id})" }

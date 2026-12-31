@@ -69,6 +69,12 @@ object VpnStateBus {
         }
     }
 
+    fun removeSyncStatus(networkId: String) {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return
+        _syncStatusMap.update { current -> current - cleanId }
+    }
+
     fun clearSyncStatus() {
         _syncStatusMap.value = emptyMap()
     }

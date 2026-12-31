@@ -193,6 +193,7 @@ class NetworksBottomSheet : BottomSheetDialogFragment() {
             .setPositiveButton(R.string.network_delete) { _, _ ->
                 runCatching { store.removeNetwork(profile.id) }
                     .onSuccess {
+                        DabulaVpnService.removeRouteSetOwner(ctx, profile.id)
                         renderList()
                         host?.onNetworksMutated(requiresVpnRestart = profile.enabled)
                     }

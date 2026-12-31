@@ -129,17 +129,23 @@ class ExitGroupBottomSheet : BottomSheetDialogFragment() {
 
         populateRows(mergedExits, savedPoolSet, runtimeLive)
 
-        val initialPresets = VpnStateBus.syncStatusMap.value[networkId]?.syncedPresets
-            ?.takeIf { it.isNotEmpty() }
-            ?: store.loadSyncedPresets(networkId)
+        val runtimeStatus = VpnStateBus.syncStatusMap.value[networkId]
+        val initialPresets = if (runtimeStatus != null) {
+            runtimeStatus.syncedPresets
+        } else {
+            store.loadSyncedPresets(networkId)
+        }
         renderPresets(initialPresets)
 
         viewLifecycleOwner.lifecycleScope.launch {
             viewLifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
                 VpnStateBus.syncStatusMap.collect { statusMap ->
-                    val livePresets = statusMap[networkId]?.syncedPresets
-                        ?.takeIf { it.isNotEmpty() }
-                        ?: store.loadSyncedPresets(networkId)
+                    val status = statusMap[networkId]
+                    val livePresets = if (status != null) {
+                        status.syncedPresets
+                    } else {
+                        store.loadSyncedPresets(networkId)
+                    }
                     if (livePresets != currentPresets) {
                         renderPresets(livePresets)
                     }

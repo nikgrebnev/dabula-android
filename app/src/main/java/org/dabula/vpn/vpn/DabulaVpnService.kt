@@ -39,6 +39,7 @@ import org.dabula.vpn.model.NetworkRuntimeStatus
 import org.dabula.vpn.model.NetworkSyncRuntimeStatus
 import org.dabula.vpn.model.NodeStatusSnapshot
 import org.dabula.vpn.model.ProfileSummary
+import org.dabula.vpn.model.RouteSetPayloadEncoder
 import org.dabula.vpn.model.StatsDelta
 import org.dabula.vpn.model.SyncJsonParser
 import org.dabula.vpn.model.SyncedExitGroupPreset
@@ -115,6 +116,7 @@ class DabulaVpnService : VpnService() {
     private var lastLinkSig: String = ""
 
     private val lastSyncedExits = HashMap<String, List<Pair<String, String>>>()
+    private val liveSyncedNetworks = mutableSetOf<String>()
     private val rebindRunnable = Runnable {
         executeSafely {
             runCatching { activeNode?.rebind() }
@@ -245,6 +247,13 @@ class DabulaVpnService : VpnService() {
                 executeSafely { setMeshDnsEnabledLocked(enabled) }
             }
 
+            ACTION_REMOVE_ROUTE_SET_OWNER -> {
+                val requestedNetId = intent.getStringExtra(EXTRA_NETWORK_ID)?.trim().orEmpty()
+                if (requestedNetId.isNotEmpty()) {
+                    executeSafely { removeRouteSetOwnerLocked(requestedNetId) }
+                }
+            }
+
             ACTION_REAPPLY_SPLIT -> {
                 startForegroundCompat(buildNotification(connecting = true, vpnIp = "", activeExit = ""))
                 executeSafely {
@@ -276,6 +285,7 @@ class DabulaVpnService : VpnService() {
         activeNetworkIds = emptySet()
         currentDefaultNetworkId = ""
         lastSyncedExits.clear()
+        synchronized(liveSyncedNetworks) { liveSyncedNetworks.clear() }
         worker.shutdownNow()
         loadTestExecutor.shutdownNow()
         syncExecutor.shutdownNow()
@@ -667,25 +677,34 @@ class DabulaVpnService : VpnService() {
             val netId = net.id.trim()
             if (netId.isEmpty()) continue
 
-            val presets = store.loadSyncedPresets(netId)
-            if (presets.isNotEmpty()) {
-                runCatching {
-                    node.updateExitGroups(netId, SyncedExitGroupPreset.toCoreMapJson(presets))
-                }.onFailure { err ->
-                    VpnStateBus.appendLog("warn", "updateExitGroups($netId) failed: ${err.message}")
-                }
-            }
-
-            val syncedRoutes = store.loadSyncedDomainRoutes(netId)
-            val localRoutes = store.loadLocalDomainRoutes(netId)
-            val mergedJson = DomainRouteMerger.toCoreJson(syncedRoutes, localRoutes)
-            runCatching { node.setDomainRoutes(netId, mergedJson) }
-                .onFailure { err ->
-                    VpnStateBus.appendLog("warn", "setDomainRoutes($netId) failed: ${err.message}")
-                }
-
             val syncCfg = store.loadSyncConfig(netId)
+            var syncConfigureError = ""
             if (syncCfg.isConfigured()) {
+                val syncedRouteSets = store.loadSyncedRouteSets(netId)
+                val syncedDefaultAction = store.loadSyncedDefaultAction(netId)
+                val syncedPresets = if (store.hasSyncedPresets(netId)) {
+                    store.loadSyncedPresets(netId)
+                } else {
+                    null
+                }
+                val seedJson = RouteSetPayloadEncoder.toSeedJson(
+                    routeSets = syncedRouteSets,
+                    defaultAction = syncedDefaultAction,
+                    exitGroups = syncedPresets
+                )
+                runCatching { node.seedSyncedRouteSets(netId, seedJson) }
+                    .onFailure { err ->
+                        VpnStateBus.appendLog("warn", "seedSyncedRouteSets($netId) failed: ${err.message}")
+                    }
+
+                if (syncedPresets != null) {
+                    runCatching {
+                        node.updateExitGroups(netId, SyncedExitGroupPreset.toCoreMapJson(syncedPresets))
+                    }.onFailure { err ->
+                        VpnStateBus.appendLog("warn", "updateExitGroups($netId) failed: ${err.message}")
+                    }
+                }
+
                 val stateDir = File(filesDir, "sync/$netId").apply { mkdirs() }.absolutePath
                 val syncCfgJson = syncCfg.toConfigureJson(
                     autoApply = autoApply,
@@ -696,12 +715,55 @@ class DabulaVpnService : VpnService() {
                 )
                 runCatching { node.configureControlPlaneSync(netId, syncCfgJson) }
                     .onFailure { err ->
-                        VpnStateBus.appendLog("warn", "configureControlPlaneSync($netId) failed: ${err.message}")
+                        syncConfigureError = err.message ?: err.javaClass.simpleName
+                        VpnStateBus.appendLog("warn", "configureControlPlaneSync($netId) failed: $syncConfigureError")
                     }
+            } else {
+                store.clearSyncedBundleState(netId)
             }
 
-            VpnStateBus.updateSyncStatus(netId, store.buildStoredSyncStatus(netId))
+            val localRouteSets = store.loadLocalRouteSets(netId)
+            val localDefaultAction = store.loadLocalDefaultAction(netId)
+            val localOverridesJson = RouteSetPayloadEncoder.toLocalOverridesJson(
+                routeSets = localRouteSets,
+                defaultAction = localDefaultAction
+            )
+            runCatching { node.setLocalRouteSetOverrides(netId, localOverridesJson) }
+                .onFailure { err ->
+                    VpnStateBus.appendLog("warn", "setLocalRouteSetOverrides($netId) failed: ${err.message}")
+                }
+
+            val syncedRoutes = store.loadSyncedDomainRoutes(netId)
+            val localRoutes = store.loadLocalDomainRoutes(netId)
+            val mergedJson = DomainRouteMerger.toCoreJson(syncedRoutes, localRoutes)
+            runCatching { node.setDomainRoutes(netId, mergedJson) }
+                .onFailure { err ->
+                    VpnStateBus.appendLog("warn", "setDomainRoutes($netId) failed: ${err.message}")
+                }
+
+            val routeSetStatus = SyncJsonParser.parseRouteSetStatus(
+                netId,
+                runCatching { node.getRouteSetStatusJSON(netId) }.getOrNull()
+            )
+            VpnStateBus.updateSyncStatus(
+                netId,
+                store.buildStoredSyncStatus(netId).copy(
+                    lastError = syncConfigureError,
+                    routeSetStatus = routeSetStatus
+                )
+            )
         }
+
+        val allProfileIdsJson = JSONArray().apply {
+            for (profile in store.loadNetworks()) {
+                val id = profile.id.trim()
+                if (id.isNotEmpty()) put(id)
+            }
+        }.toString()
+        runCatching { node.pruneRouteSetOwners(allProfileIdsJson) }
+            .onFailure { err ->
+                VpnStateBus.appendLog("warn", "pruneRouteSetOwners failed: ${err.message}")
+            }
     }
 
     private fun handleConfigSyncedLocked(networkId: String, bundleSummaryJson: String) {
@@ -713,6 +775,7 @@ class DabulaVpnService : VpnService() {
             VpnStateBus.appendLog("warn", "onConfigSynced($netId): malformed bundle summary")
             return
         }
+        synchronized(liveSyncedNetworks) { liveSyncedNetworks.add(netId) }
 
         store.saveSyncedBundleState(
             networkId = netId,
@@ -721,30 +784,29 @@ class DabulaVpnService : VpnService() {
             domainRoutes = summary.domainRoutes,
             pendingApproval = false,
             pendingRev = 0L,
-            pendingSummaryJson = ""
+            pendingSummaryJson = "",
+            defaultAction = summary.defaultAction,
+            routeSets = summary.routeSets
         )
         store.setDismissedPendingRev(netId, 0L)
-        if (summary.exits.isNotEmpty()) {
-            store.updateCachedExits(netId, summary.exits)
-        }
+        store.updateCachedExits(netId, summary.exits)
 
         val localRoutes = store.loadLocalDomainRoutes(netId)
         val mergedJson = DomainRouteMerger.toCoreJson(summary.domainRoutes, localRoutes)
         val node = activeNode
         if (node != null) {
-            if (summary.exitGroups.isNotEmpty()) {
-                runCatching {
-                    node.updateExitGroups(netId, SyncedExitGroupPreset.toCoreMapJson(summary.exitGroups))
-                }.onFailure { err ->
-                    VpnStateBus.appendLog("warn", "updateExitGroups after sync failed: ${err.message}")
-                }
-            }
             runCatching { node.setDomainRoutes(netId, mergedJson) }
                 .onFailure { err ->
                     VpnStateBus.appendLog("warn", "setDomainRoutes after sync failed: ${err.message}")
                 }
         }
 
+        val routeSetStatus = node?.let {
+            SyncJsonParser.parseRouteSetStatus(
+                netId,
+                runCatching { it.getRouteSetStatusJSON(netId) }.getOrNull()
+            )
+        }
         val stored = store.buildStoredSyncStatus(netId)
         VpnStateBus.updateSyncStatus(netId) { current ->
             (current ?: stored).copy(
@@ -753,14 +815,17 @@ class DabulaVpnService : VpnService() {
                 pendingApproval = false,
                 pendingRev = 0L,
                 defaultExitGroup = summary.defaultExitGroup,
+                syncedDefaultAction = summary.defaultAction,
                 syncedPresets = summary.exitGroups,
                 syncedDomainRoutes = summary.domainRoutes,
+                syncedRouteSets = summary.routeSets,
+                routeSetStatus = routeSetStatus ?: current?.routeSetStatus,
                 lastError = ""
             )
         }
         VpnStateBus.appendLog(
             "info",
-            "Config synced ($netId): rev #${summary.rev}, presets=${summary.exitGroups.size}, domainRoutes=${summary.domainRoutes.size}"
+            "Config synced ($netId): rev #${summary.rev}, presets=${summary.exitGroups.size}, domainRoutes=${summary.domainRoutes.size}, routeSets=${summary.routeSets.size}"
         )
         if (node != null) {
             refreshStatusLocked()
@@ -927,6 +992,14 @@ class DabulaVpnService : VpnService() {
         if (netId.isEmpty()) return
         val net = store.loadNetworks().firstOrNull { it.id == netId } ?: return
         val syncCfg = store.loadSyncConfig(netId)
+        if (!syncCfg.isConfigured()) {
+            synchronized(liveSyncedNetworks) { liveSyncedNetworks.remove(netId) }
+            store.clearSyncedBundleState(netId)
+            val cleared = store.buildStoredSyncStatus(netId)
+            VpnStateBus.updateSyncStatus(netId) { current ->
+                cleared.copy(routeSetStatus = current?.routeSetStatus)
+            }
+        }
         val stateDir = File(filesDir, "sync/$netId").apply { mkdirs() }.absolutePath
         val syncCfgJson = syncCfg.toConfigureJson(
             autoApply = !store.isSyncConfirmManually(),
@@ -949,14 +1022,6 @@ class DabulaVpnService : VpnService() {
         val targets = requestedNetworkId?.trim()?.takeIf { it.isNotEmpty() }?.let { listOf(it) }
             ?: activeNetworkIds.toList().ifEmpty { listOfNotNull(currentDefaultNetworkId.takeIf { it.isNotEmpty() }) }
         for (netId in targets) {
-            val presets = store.loadSyncedPresets(netId)
-            if (presets.isNotEmpty()) {
-                runCatching {
-                    node.updateExitGroups(netId, SyncedExitGroupPreset.toCoreMapJson(presets))
-                }.onFailure { err ->
-                    VpnStateBus.appendLog("warn", "updateExitGroups($netId) failed: ${err.message}")
-                }
-            }
             val mergedJson = DomainRouteMerger.toCoreJson(
                 synced = store.loadSyncedDomainRoutes(netId),
                 local = store.loadLocalDomainRoutes(netId)
@@ -966,6 +1031,48 @@ class DabulaVpnService : VpnService() {
                     VpnStateBus.appendLog("error", "setDomainRoutes($netId) failed: ${err.message}")
                 }
         }
+    }
+
+    private fun removeRouteSetOwnerLocked(networkId: String) {
+        val netId = networkId.trim()
+        if (netId.isEmpty()) return
+        synchronized(liveSyncedNetworks) { liveSyncedNetworks.remove(netId) }
+        val node = activeNode
+        if (node != null) {
+            runCatching { node.removeRouteSetOwner(netId) }
+                .onFailure { err ->
+                    VpnStateBus.appendLog("warn", "removeRouteSetOwner($netId) failed: ${err.message}")
+                }
+        } else {
+            awaitInFlightNodeStop()
+            removeRouteSetOwnerFileFallback(netId)
+        }
+        VpnStateBus.removeSyncStatus(netId)
+        if (activeNode == null && !VpnStateBus.state.value.connecting) {
+            stopSelf()
+        }
+    }
+
+    private fun removeRouteSetOwnerFileFallback(ownerId: String) {
+        val safeOwner = sanitizeRouteSetOwnerId(ownerId) ?: return
+        val ownerFile = File(File(filesDir, "route_sets/owners"), "$safeOwner.json")
+        if (ownerFile.exists()) {
+            runCatching { ownerFile.delete() }
+                .onFailure { err ->
+                    VpnStateBus.appendLog("warn", "Failed removing route_set owner $safeOwner: ${err.message}")
+                }
+        }
+    }
+
+    private fun sanitizeRouteSetOwnerId(ownerId: String): String? {
+        if (ownerId.isEmpty() || ownerId.contains("..") || ownerId.contains('/') || ownerId.contains('\\')) {
+            return null
+        }
+        for (ch in ownerId) {
+            val allowed = (ch in 'a'..'z') || (ch in 'A'..'Z') || (ch in '0'..'9') || ch == '-' || ch == '_' || ch == '.'
+            if (!allowed) return null
+        }
+        return ownerId
     }
 
     private fun setMeshDnsEnabledLocked(enabled: Boolean) {
@@ -985,25 +1092,49 @@ class DabulaVpnService : VpnService() {
         for (netId in targetIds) {
             val raw = runCatching { node.getSyncStatusJSON(netId) }.getOrNull()
             val parsed = SyncJsonParser.parseSyncStatus(netId, raw)
-            val stored = store.buildStoredSyncStatus(netId)
+            val rsRaw = runCatching { node.getRouteSetStatusJSON(netId) }.getOrNull()
+            val rsParsed = SyncJsonParser.parseRouteSetStatus(netId, rsRaw)
+            val existing = VpnStateBus.syncStatusMap.value[netId]
+            val stored = if (existing == null || parsed == null) store.buildStoredSyncStatus(netId) else null
             val dismissedRev = store.getDismissedPendingRev(netId)
+            val isLiveSynced = synchronized(liveSyncedNetworks) { netId in liveSyncedNetworks }
             val merged = if (parsed != null) {
                 val effectivePending = parsed.pendingApproval &&
                     (parsed.pendingRev <= 0L || parsed.pendingRev > dismissedRev)
+                val fallbackCertNotAfter = existing?.certNotAfterEpochSec
+                    ?: stored?.certNotAfterEpochSec
+                    ?: 0L
                 parsed.copy(
                     pendingApproval = effectivePending,
                     certNotAfterEpochSec = if (parsed.certNotAfterEpochSec > 0L) {
                         parsed.certNotAfterEpochSec
                     } else {
-                        stored.certNotAfterEpochSec
+                        fallbackCertNotAfter
                     },
-                    syncedPresets = parsed.syncedPresets.ifEmpty { stored.syncedPresets },
-                    syncedDomainRoutes = parsed.syncedDomainRoutes.ifEmpty { stored.syncedDomainRoutes }
+                    syncedDefaultAction = rsParsed?.defaultAction
+                        ?: existing?.syncedDefaultAction
+                        ?: stored?.syncedDefaultAction.orEmpty(),
+                    syncedPresets = when {
+                        isLiveSynced -> parsed.syncedPresets
+                        existing != null -> existing.syncedPresets
+                        else -> stored?.syncedPresets.orEmpty()
+                    },
+                    syncedDomainRoutes = when {
+                        isLiveSynced -> parsed.syncedDomainRoutes
+                        existing != null -> existing.syncedDomainRoutes
+                        else -> stored?.syncedDomainRoutes.orEmpty()
+                    },
+                    syncedRouteSets = rsParsed?.routeSets
+                        ?: existing?.syncedRouteSets
+                        ?: stored?.syncedRouteSets.orEmpty(),
+                    routeSetStatus = rsParsed ?: existing?.routeSetStatus
                 )
             } else {
-                stored.copy(
-                    pendingApproval = stored.pendingApproval &&
-                        (stored.pendingRev <= 0L || stored.pendingRev > dismissedRev)
+                val base = stored!!
+                base.copy(
+                    pendingApproval = base.pendingApproval &&
+                        (base.pendingRev <= 0L || base.pendingRev > dismissedRev),
+                    routeSetStatus = rsParsed ?: existing?.routeSetStatus
                 )
             }
             VpnStateBus.updateSyncStatus(netId, merged)
@@ -1222,6 +1353,7 @@ class DabulaVpnService : VpnService() {
         }
         VpnStateBus.clearPinnedExits()
         lastSyncedExits.clear()
+        synchronized(liveSyncedNetworks) { liveSyncedNetworks.clear() }
         VpnStateBus.clearAppliedSplitConfig()
         VpnStateBus.clearSyncStatus()
         VpnStateBus.updateMultiNodeStatus(null)
@@ -1252,6 +1384,7 @@ class DabulaVpnService : VpnService() {
         currentDefaultNetworkId = ""
         VpnStateBus.clearPinnedExits()
         lastSyncedExits.clear()
+        synchronized(liveSyncedNetworks) { liveSyncedNetworks.clear() }
         VpnStateBus.clearAppliedSplitConfig()
         VpnStateBus.clearSyncStatus()
         VpnStateBus.updateMultiNodeStatus(null)
@@ -1555,6 +1688,7 @@ class DabulaVpnService : VpnService() {
         const val ACTION_CONFIGURE_SYNC = "org.dabula.vpn.action.CONFIGURE_SYNC"
         const val ACTION_UPDATE_DOMAIN_ROUTES = "org.dabula.vpn.action.UPDATE_DOMAIN_ROUTES"
         const val ACTION_SET_MESH_DNS = "org.dabula.vpn.action.SET_MESH_DNS"
+        const val ACTION_REMOVE_ROUTE_SET_OWNER = "org.dabula.vpn.action.REMOVE_ROUTE_SET_OWNER"
         const val EXTRA_EXIT_IP = "extra_exit_ip"
         const val EXTRA_EXIT_POOL_JSON = "extra_exit_pool_json"
         const val EXTRA_NETWORK_ID = "extra_network_id"
@@ -1692,6 +1826,16 @@ class DabulaVpnService : VpnService() {
                 context = context,
                 action = ACTION_SET_MESH_DNS,
                 meshDnsEnabled = enabled
+            )
+        }
+
+        fun removeRouteSetOwner(context: Context, networkId: String) {
+            val cleanId = networkId.trim()
+            if (cleanId.isEmpty()) return
+            sendAction(
+                context = context,
+                action = ACTION_REMOVE_ROUTE_SET_OWNER,
+                networkId = cleanId
             )
         }
 

@@ -303,9 +303,12 @@ class MoreFragment : Fragment() {
         val netId = resolveTargetNetworkId()
         val meshOn = store.isMeshDnsEnabled()
         val syncedRules = if (netId.isNotEmpty()) {
-            VpnStateBus.syncStatusMap.value[netId]?.syncedDomainRoutes
-                ?.takeIf { it.isNotEmpty() }
-                ?: store.loadSyncedDomainRoutes(netId)
+            val runtimeStatus = VpnStateBus.syncStatusMap.value[netId]
+            if (runtimeStatus != null) {
+                runtimeStatus.syncedDomainRoutes
+            } else {
+                store.loadSyncedDomainRoutes(netId)
+            }
         } else {
             emptyList()
         }
@@ -454,6 +457,15 @@ class MoreFragment : Fragment() {
                     cpNodeId = cpNodeId
                 )
                 store.saveSyncConfig(netId, nextCfg)
+                if (!nextCfg.isConfigured()) {
+                    store.clearSyncedBundleState(netId)
+                    val cleared = store.buildStoredSyncStatus(netId)
+                    if (VpnStateBus.syncStatusMap.value.containsKey(netId)) {
+                        VpnStateBus.updateSyncStatus(netId) { current ->
+                            cleared.copy(routeSetStatus = current?.routeSetStatus)
+                        }
+                    }
+                }
                 val state = VpnStateBus.state.value
                 if (state.running || state.connecting) {
                     DabulaVpnService.configureSync(ctx, netId)

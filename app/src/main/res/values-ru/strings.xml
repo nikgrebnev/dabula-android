@@ -386,6 +386,14 @@
     <string name="domain_routes_invalid_ip">Введите корректный IPv4 или IPv6 адрес выхода</string>
     <string name="domain_routes_own_vpn_ip">Нельзя указать собственный VPN IP этой сети</string>
     <string name="domain_routes_no_exit_groups">Нет доступных синхронизированных групп выходов</string>
+    <string name="domain_routes_route_sets_section">Синхронизированные наборы маршрутов</string>
+    <string name="domain_routes_route_sets_empty">Нет наборов маршрутов от Control Plane.</string>
+    <string name="domain_routes_route_sets_status_ready">Наборов: %1$d · манифест #%2$d</string>
+    <string name="domain_routes_route_sets_status_pending">Наборов: %1$d · манифест #%2$d · ожидание синхр. (%3$s)</string>
+    <string name="domain_routes_route_sets_status_suppressed">Наборов: %1$d · манифест #%2$d · direct отключён</string>
+    <string name="domain_routes_route_sets_status_stale">Наборов: %1$d · манифест #%2$d · устарел</string>
+    <string name="domain_routes_route_set_meta">%1$s · %2$s</string>
+    <string name="domain_routes_route_set_optional">опционально</string>
 
     <!-- In-app language switcher -->
     <string name="more_language_title">Язык</string>

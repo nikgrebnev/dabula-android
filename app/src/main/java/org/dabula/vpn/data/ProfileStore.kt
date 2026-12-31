@@ -17,6 +17,7 @@ import org.dabula.vpn.model.ResolvedAppRoute
 import org.dabula.vpn.model.SplitMode
 import org.dabula.vpn.model.StoredNetworkProfile
 import org.dabula.vpn.model.SyncedExitGroupPreset
+import org.dabula.vpn.model.SyncedRouteSetRef
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.GeneralSecurityException
@@ -500,16 +501,11 @@ object SplitModeMemory {
     }
 }
 
-class ProfileStore private constructor(context: Context) {
-
-    private val appContext = context.applicationContext
-    private val prefs: SharedPreferences?
-    val storageError: String?
-
+class ProfileStore internal constructor(
+    private val prefs: SharedPreferences?,
+    val storageError: String? = null
+) {
     init {
-        val (opened, error) = openEncryptedPrefsWithRecovery(appContext)
-        prefs = opened
-        storageError = error
         if (prefs != null) {
             ensureMigratedLocked()
         }
@@ -815,6 +811,10 @@ class ProfileStore private constructor(context: Context) {
             editor.remove(KEY_PREFIX_LOCAL_DOMAIN_ROUTES + cleanRemoveId)
             editor.remove(KEY_PREFIX_SYNCED_DOMAIN_ROUTES + cleanRemoveId)
             editor.remove(KEY_PREFIX_SYNCED_PRESETS + cleanRemoveId)
+            editor.remove(KEY_PREFIX_SYNCED_DEFAULT_ACTION + cleanRemoveId)
+            editor.remove(KEY_PREFIX_SYNCED_ROUTE_SETS + cleanRemoveId)
+            editor.remove(KEY_PREFIX_LOCAL_DEFAULT_ACTION + cleanRemoveId)
+            editor.remove(KEY_PREFIX_LOCAL_ROUTE_SETS + cleanRemoveId)
             editor.remove(KEY_PREFIX_SYNCED_REV + cleanRemoveId)
             editor.remove(KEY_PREFIX_PENDING_APPROVAL + cleanRemoveId)
             editor.remove(KEY_PREFIX_PENDING_REV + cleanRemoveId)
@@ -1055,7 +1055,6 @@ class ProfileStore private constructor(context: Context) {
         if (legacy.isNotEmpty()) return legacy
         val routes = loadAppNetworkRoutes()
         return routes
-            .filterValues { it.exits.isNotEmpty() }
             .mapValues { it.value.exits.toSet() }
     }
 
@@ -1142,6 +1141,13 @@ class ProfileStore private constructor(context: Context) {
     }
 
     @Synchronized
+    fun hasSyncedPresets(networkId: String): Boolean {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return false
+        return prefs?.contains(KEY_PREFIX_SYNCED_PRESETS + cleanId) == true
+    }
+
+    @Synchronized
     fun loadSyncedPresets(networkId: String): List<SyncedExitGroupPreset> {
         val cleanId = networkId.trim()
         if (cleanId.isEmpty()) return emptyList()
@@ -1159,6 +1165,71 @@ class ProfileStore private constructor(context: Context) {
     }
 
     @Synchronized
+    fun loadSyncedDefaultAction(networkId: String): String {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return ""
+        return prefs?.getString(KEY_PREFIX_SYNCED_DEFAULT_ACTION + cleanId, "")?.trim().orEmpty()
+    }
+
+    @Synchronized
+    fun loadSyncedRouteSets(networkId: String): List<SyncedRouteSetRef> {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return emptyList()
+        val raw = prefs?.getString(KEY_PREFIX_SYNCED_ROUTE_SETS + cleanId, null) ?: return emptyList()
+        return SyncedRouteSetRef.listFromJson(raw)
+    }
+
+    @Synchronized
+    fun loadLocalDefaultAction(networkId: String): String {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return ""
+        return prefs?.getString(KEY_PREFIX_LOCAL_DEFAULT_ACTION + cleanId, "")?.trim().orEmpty()
+    }
+
+    @Synchronized
+    fun saveLocalDefaultAction(networkId: String, defaultAction: String) {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return
+        requirePrefs().edit()
+            .putString(KEY_PREFIX_LOCAL_DEFAULT_ACTION + cleanId, defaultAction.trim())
+            .apply()
+    }
+
+    @Synchronized
+    fun loadLocalRouteSets(networkId: String): List<SyncedRouteSetRef> {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return emptyList()
+        val raw = prefs?.getString(KEY_PREFIX_LOCAL_ROUTE_SETS + cleanId, null) ?: return emptyList()
+        return SyncedRouteSetRef.listFromJson(raw)
+    }
+
+    @Synchronized
+    fun saveLocalRouteSets(networkId: String, routeSets: List<SyncedRouteSetRef>) {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return
+        val normalized = routeSets.filter { it.name.isNotBlank() }
+        requirePrefs().edit()
+            .putString(KEY_PREFIX_LOCAL_ROUTE_SETS + cleanId, SyncedRouteSetRef.listToJson(normalized))
+            .apply()
+    }
+
+    @Synchronized
+    fun clearSyncedBundleState(networkId: String) {
+        val cleanId = networkId.trim()
+        if (cleanId.isEmpty()) return
+        requirePrefs().edit()
+            .remove(KEY_PREFIX_SYNCED_REV + cleanId)
+            .remove(KEY_PREFIX_SYNCED_PRESETS + cleanId)
+            .remove(KEY_PREFIX_SYNCED_DOMAIN_ROUTES + cleanId)
+            .remove(KEY_PREFIX_SYNCED_DEFAULT_ACTION + cleanId)
+            .remove(KEY_PREFIX_SYNCED_ROUTE_SETS + cleanId)
+            .remove(KEY_PREFIX_PENDING_APPROVAL + cleanId)
+            .remove(KEY_PREFIX_PENDING_REV + cleanId)
+            .remove(KEY_PREFIX_PENDING_SUMMARY + cleanId)
+            .apply()
+    }
+
+    @Synchronized
     fun loadSyncedRev(networkId: String): Long {
         val cleanId = networkId.trim()
         if (cleanId.isEmpty()) return 0L
@@ -1173,7 +1244,9 @@ class ProfileStore private constructor(context: Context) {
         domainRoutes: List<DomainRouteRule>,
         pendingApproval: Boolean = false,
         pendingRev: Long = 0L,
-        pendingSummaryJson: String = ""
+        pendingSummaryJson: String = "",
+        defaultAction: String = "",
+        routeSets: List<SyncedRouteSetRef> = emptyList()
     ) {
         val cleanId = networkId.trim()
         if (cleanId.isEmpty()) return
@@ -1186,6 +1259,11 @@ class ProfileStore private constructor(context: Context) {
             .putString(
                 KEY_PREFIX_SYNCED_DOMAIN_ROUTES + cleanId,
                 DomainRouteRule.listToStorageJson(domainRoutes.map { it.copy(synced = true) })
+            )
+            .putString(KEY_PREFIX_SYNCED_DEFAULT_ACTION + cleanId, defaultAction.trim())
+            .putString(
+                KEY_PREFIX_SYNCED_ROUTE_SETS + cleanId,
+                SyncedRouteSetRef.listToJson(routeSets)
             )
             .putBoolean(KEY_PREFIX_PENDING_APPROVAL + cleanId, pendingApproval)
             .putLong(KEY_PREFIX_PENDING_REV + cleanId, pendingRev.coerceAtLeast(0L))
@@ -1273,8 +1351,10 @@ class ProfileStore private constructor(context: Context) {
             pendingApproval = pendingApproval,
             pendingRev = pendingRev,
             certNotAfterEpochSec = profile?.expiresAtEpochSec ?: 0L,
+            syncedDefaultAction = loadSyncedDefaultAction(cleanId),
             syncedPresets = loadSyncedPresets(cleanId),
-            syncedDomainRoutes = loadSyncedDomainRoutes(cleanId)
+            syncedDomainRoutes = loadSyncedDomainRoutes(cleanId),
+            syncedRouteSets = loadSyncedRouteSets(cleanId)
         )
     }
 
@@ -1368,6 +1448,10 @@ class ProfileStore private constructor(context: Context) {
         private const val KEY_PREFIX_LOCAL_DOMAIN_ROUTES = "local_domain_routes_"
         private const val KEY_PREFIX_SYNCED_DOMAIN_ROUTES = "synced_domain_routes_"
         private const val KEY_PREFIX_SYNCED_PRESETS = "synced_presets_"
+        private const val KEY_PREFIX_SYNCED_DEFAULT_ACTION = "synced_default_action_"
+        private const val KEY_PREFIX_SYNCED_ROUTE_SETS = "synced_route_sets_"
+        private const val KEY_PREFIX_LOCAL_DEFAULT_ACTION = "local_default_action_"
+        private const val KEY_PREFIX_LOCAL_ROUTE_SETS = "local_route_sets_"
         private const val KEY_PREFIX_SYNCED_REV = "synced_rev_"
         private const val KEY_PREFIX_PENDING_APPROVAL = "pending_sync_approval_"
         private const val KEY_PREFIX_PENDING_REV = "pending_sync_rev_"
@@ -1382,7 +1466,8 @@ class ProfileStore private constructor(context: Context) {
             instance?.let { return it }
             return synchronized(this) {
                 instance?.let { return@synchronized it }
-                val created = ProfileStore(context.applicationContext)
+                val (opened, error) = openEncryptedPrefsWithRecovery(context.applicationContext)
+                val created = ProfileStore(opened, error)
                 if (created.prefs != null) {
                     instance = created
                 }

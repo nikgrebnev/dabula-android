@@ -34,6 +34,28 @@ data class SyncedExitGroupPreset(
     }
 
     companion object {
+        fun toControlPlaneMapJsonObject(presets: List<SyncedExitGroupPreset>): JSONObject {
+            val root = JSONObject()
+            for (preset in presets) {
+                val cleanId = preset.id.trim()
+                if (cleanId.isEmpty()) continue
+                val arr = JSONArray()
+                preset.exits.asSequence()
+                    .map { it.trim() }
+                    .filter { it.isNotEmpty() }
+                    .distinct()
+                    .forEach { arr.put(it) }
+                root.put(
+                    cleanId,
+                    JSONObject().apply {
+                        put("label", preset.label.trim())
+                        put("exits", arr)
+                    }
+                )
+            }
+            return root
+        }
+
         fun toCoreMapJson(presets: List<SyncedExitGroupPreset>): String {
             val root = JSONObject()
             for (preset in presets) {
@@ -314,6 +336,102 @@ data class NetworkSyncConfig(
     }
 }
 
+data class SyncedRouteSetRef(
+    val name: String,
+    val type: String = "",
+    val action: String = "",
+    val path: String = "",
+    val asset: String = "",
+    val countries: List<String> = emptyList(),
+    val via: List<String> = emptyList(),
+    val exitGroup: String = "",
+    val watchInterval: String = "",
+    val optional: Boolean = false
+) {
+    fun toJsonObject(): JSONObject {
+        return JSONObject().apply {
+            put("name", name.trim())
+            if (type.isNotBlank()) put("type", type.trim())
+            if (action.isNotBlank()) put("action", action.trim())
+            if (path.isNotBlank()) put("path", path.trim())
+            if (asset.isNotBlank()) put("asset", asset.trim())
+            if (countries.isNotEmpty()) {
+                put("countries", JSONArray().apply { countries.map { it.trim() }.filter { it.isNotEmpty() }.forEach { put(it) } })
+            }
+            if (via.isNotEmpty()) {
+                put("via", JSONArray().apply { via.map { it.trim() }.filter { it.isNotEmpty() }.forEach { put(it) } })
+            }
+            if (exitGroup.isNotBlank()) put("exit_group", exitGroup.trim())
+            if (watchInterval.isNotBlank()) put("watch_interval", watchInterval.trim())
+            if (optional) put("optional", true)
+        }
+    }
+
+    companion object {
+        fun listToJson(refs: List<SyncedRouteSetRef>): String {
+            return JSONArray().apply {
+                for (ref in refs) {
+                    if (ref.name.isNotBlank()) {
+                        put(ref.toJsonObject())
+                    }
+                }
+            }.toString()
+        }
+
+        fun listFromJson(rawJson: String?): List<SyncedRouteSetRef> {
+            val trimmed = rawJson?.trim().orEmpty()
+            if (trimmed.isEmpty() || trimmed == "null") return emptyList()
+            return runCatching {
+                SyncJsonParser.parseRouteSetsArray(JSONArray(trimmed))
+            }.getOrDefault(emptyList())
+        }
+    }
+}
+
+object RouteSetPayloadEncoder {
+    fun toSeedJson(
+        routeSets: List<SyncedRouteSetRef>,
+        defaultAction: String,
+        exitGroups: List<SyncedExitGroupPreset>? = null
+    ): String {
+        return JSONObject().apply {
+            put("route_sets", JSONArray().apply {
+                routeSets.filter { it.name.isNotBlank() }.forEach { put(it.toJsonObject()) }
+            })
+            put("default_action", defaultAction.trim())
+            if (exitGroups != null) {
+                put("exit_groups", SyncedExitGroupPreset.toControlPlaneMapJsonObject(exitGroups))
+            }
+        }.toString()
+    }
+
+    fun toLocalOverridesJson(
+        routeSets: List<SyncedRouteSetRef>,
+        defaultAction: String
+    ): String {
+        return JSONObject().apply {
+            put("route_sets", JSONArray().apply {
+                routeSets.filter { it.name.isNotBlank() }.forEach { put(it.toJsonObject()) }
+            })
+            put("default_action", defaultAction.trim())
+        }.toString()
+    }
+}
+
+data class RouteSetRuntimeStatus(
+    val networkId: String = "",
+    val pendingSync: Boolean = false,
+    val directSuppressed: Boolean = false,
+    val blockingRouteSets: List<String> = emptyList(),
+    val defaultAction: String = "",
+    val routeSets: List<SyncedRouteSetRef> = emptyList(),
+    val manifestRev: Long = 0L,
+    val stale: Boolean = false,
+    val lastSyncAt: String = "",
+    val lastError: String = "",
+    val verifiedAssets: List<String> = emptyList()
+)
+
 data class NetworkSyncRuntimeStatus(
     val networkId: String,
     val enabled: Boolean = false,
@@ -328,16 +446,21 @@ data class NetworkSyncRuntimeStatus(
     val lastRollbackReason: String = "",
     val lastError: String = "",
     val defaultExitGroup: String = "",
+    val syncedDefaultAction: String = "",
     val syncedPresets: List<SyncedExitGroupPreset> = emptyList(),
-    val syncedDomainRoutes: List<DomainRouteRule> = emptyList()
+    val syncedDomainRoutes: List<DomainRouteRule> = emptyList(),
+    val syncedRouteSets: List<SyncedRouteSetRef> = emptyList(),
+    val routeSetStatus: RouteSetRuntimeStatus? = null
 )
 
 data class SyncedBundleSummary(
     val rev: Long = 0L,
     val exitGroups: List<SyncedExitGroupPreset> = emptyList(),
     val defaultExitGroup: String = "",
+    val defaultAction: String = "",
     val exits: List<ExitEntry> = emptyList(),
     val domainRoutes: List<DomainRouteRule> = emptyList(),
+    val routeSets: List<SyncedRouteSetRef> = emptyList(),
     val dnsHostCount: Int = 0,
     val restartRecommended: Boolean = false
 )
@@ -354,14 +477,39 @@ object SyncJsonParser {
                 obj.optJSONArray("domain_routes"),
                 syncedDefault = true
             )
+            val routeSets = parseRouteSetsArray(obj.optJSONArray("route_sets"))
             SyncedBundleSummary(
                 rev = obj.optLong("rev", 0L).coerceAtLeast(0L),
                 exitGroups = exitGroups,
                 defaultExitGroup = optCleanString(obj, "default_exit_group"),
+                defaultAction = optCleanString(obj, "default_action"),
                 exits = exits,
                 domainRoutes = domainRoutes,
+                routeSets = routeSets,
                 dnsHostCount = obj.optInt("dns_host_count", 0).coerceAtLeast(0),
                 restartRecommended = obj.optBoolean("restart_recommended", false)
+            )
+        }.getOrNull()
+    }
+
+    fun parseRouteSetStatus(networkId: String, rawJson: String?): RouteSetRuntimeStatus? {
+        val cleanNetId = networkId.trim()
+        val trimmed = rawJson?.trim().orEmpty()
+        if (cleanNetId.isEmpty() || trimmed.isEmpty() || trimmed == "null") return null
+        return runCatching {
+            val obj = JSONObject(trimmed)
+            RouteSetRuntimeStatus(
+                networkId = optCleanString(obj, "network_id").ifEmpty { cleanNetId },
+                pendingSync = obj.optBoolean("pending_sync", false),
+                directSuppressed = obj.optBoolean("direct_suppressed", false),
+                blockingRouteSets = parseStringArray(obj.optJSONArray("blocking_route_sets")),
+                defaultAction = optCleanString(obj, "default_action"),
+                routeSets = parseRouteSetsArray(obj.optJSONArray("route_sets")),
+                manifestRev = obj.optLong("manifest_rev", 0L).coerceAtLeast(0L),
+                stale = obj.optBoolean("stale", false),
+                lastSyncAt = optCleanString(obj, "last_sync_at"),
+                lastError = optCleanString(obj, "last_error"),
+                verifiedAssets = parseStringArray(obj.optJSONArray("verified_assets"))
             )
         }.getOrNull()
     }
@@ -492,6 +640,31 @@ object SyncJsonParser {
                         exitIp = exitIp,
                         action = action,
                         synced = synced
+                    )
+                )
+            }
+        }
+    }
+
+    internal fun parseRouteSetsArray(arr: JSONArray?): List<SyncedRouteSetRef> {
+        if (arr == null || arr.length() == 0) return emptyList()
+        return buildList(arr.length()) {
+            for (i in 0 until arr.length()) {
+                val item = arr.optJSONObject(i) ?: continue
+                val name = optCleanString(item, "name")
+                if (name.isEmpty()) continue
+                add(
+                    SyncedRouteSetRef(
+                        name = name,
+                        type = optCleanString(item, "type"),
+                        action = optCleanString(item, "action"),
+                        path = optCleanString(item, "path"),
+                        asset = optCleanString(item, "asset"),
+                        countries = parseStringArray(item.optJSONArray("countries")),
+                        via = parseStringArray(item.optJSONArray("via")),
+                        exitGroup = optCleanString(item, "exit_group"),
+                        watchInterval = optCleanString(item, "watch_interval"),
+                        optional = item.optBoolean("optional", false)
                     )
                 )
             }
