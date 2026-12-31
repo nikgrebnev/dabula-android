@@ -40,6 +40,7 @@ class MoreFragment : Fragment() {
     private lateinit var store: ProfileStore
     private var activeUpdateDialog: AlertDialog? = null
     private var activeSyncDialog: AlertDialog? = null
+    private var activeLanguageDialog: AlertDialog? = null
     private var suppressManualConfirmCallback = false
     private var lastActionElapsedMs = 0L
 
@@ -165,6 +166,10 @@ class MoreFragment : Fragment() {
         binding.webPanelRow.setOnClickListener {
             startActivity(WebToolActivity.createIntent(requireContext(), WebToolActivity.MODE_PANEL))
         }
+        binding.languageRow.setOnClickListener {
+            if (!allowClick()) return@setOnClickListener
+            showLanguageDialog()
+        }
         binding.updateRow.setOnClickListener {
             if (activeUpdateDialog?.isShowing == true) return@setOnClickListener
             val dialog = UpdateDialog.show(requireContext(), viewLifecycleOwner) {
@@ -176,6 +181,7 @@ class MoreFragment : Fragment() {
 
         refreshNetworkCounts()
         refreshUpdateStatus()
+        refreshLanguageSummary()
         refreshDomainsDnsSummary()
         refreshSyncSummary()
         renderMultiNodeStatus(VpnStateBus.multiNodeStatus.value)
@@ -208,6 +214,7 @@ class MoreFragment : Fragment() {
         if (_binding != null && !isHidden) {
             refreshNetworkCounts()
             refreshUpdateStatus()
+            refreshLanguageSummary()
             refreshDomainsDnsSummary()
             refreshSyncSummary()
         }
@@ -218,6 +225,7 @@ class MoreFragment : Fragment() {
         if (!hidden && _binding != null) {
             refreshNetworkCounts()
             refreshUpdateStatus()
+            refreshLanguageSummary()
             refreshDomainsDnsSummary()
             refreshSyncSummary()
         }
@@ -228,6 +236,8 @@ class MoreFragment : Fragment() {
         activeUpdateDialog = null
         activeSyncDialog?.dismiss()
         activeSyncDialog = null
+        activeLanguageDialog?.dismiss()
+        activeLanguageDialog = null
         _binding = null
         super.onDestroyView()
     }
@@ -457,6 +467,50 @@ class MoreFragment : Fragment() {
             if (activeSyncDialog === dialog) activeSyncDialog = null
         }
         activeSyncDialog = dialog
+        dialog.show()
+    }
+
+    private fun refreshLanguageSummary() {
+        val b = _binding ?: return
+        val labelRes = when (AppLanguageHelper.selectedTagFromAppLocales()) {
+            AppLanguageHelper.TAG_ENGLISH -> R.string.more_language_english
+            AppLanguageHelper.TAG_RUSSIAN -> R.string.more_language_russian
+            else -> R.string.more_language_system
+        }
+        b.languageSubtitleText.setText(labelRes)
+    }
+
+    private fun showLanguageDialog() {
+        if (activeLanguageDialog?.isShowing == true) return
+        val ctx = requireContext()
+        val tags = arrayOf(
+            AppLanguageHelper.TAG_SYSTEM,
+            AppLanguageHelper.TAG_ENGLISH,
+            AppLanguageHelper.TAG_RUSSIAN
+        )
+        val labels = arrayOf(
+            getString(R.string.more_language_system),
+            getString(R.string.more_language_english),
+            getString(R.string.more_language_russian)
+        )
+        val currentTag = AppLanguageHelper.selectedTagFromAppLocales()
+        val checkedIndex = tags.indexOf(currentTag).coerceAtLeast(0)
+
+        val dialog = MaterialAlertDialogBuilder(ctx)
+            .setTitle(R.string.more_language_dialog_title)
+            .setSingleChoiceItems(labels, checkedIndex) { d, which ->
+                val chosenTag = tags[which]
+                d.dismiss()
+                if (chosenTag != currentTag) {
+                    AppLanguageHelper.applyLanguageTag(chosenTag)
+                }
+            }
+            .setNegativeButton(R.string.cancel, null)
+            .create()
+        dialog.setOnDismissListener {
+            if (activeLanguageDialog === dialog) activeLanguageDialog = null
+        }
+        activeLanguageDialog = dialog
         dialog.show()
     }
 

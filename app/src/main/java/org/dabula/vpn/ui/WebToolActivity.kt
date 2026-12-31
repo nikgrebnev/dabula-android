@@ -324,13 +324,17 @@ class WebToolActivity : AppCompatActivity() {
         network: NetworkRuntimeStatus?,
         state: VpnRuntimeState
     ): String {
-        return if (mode == MODE_MAP) {
+        val baseUrl = if (mode == MODE_MAP) {
             network?.mapUrl()
                 ?: state.mapUrl.ifBlank { NodeStatusSnapshot.DEFAULT_MAP_URL }
         } else {
             network?.panelUrl()
                 ?: state.panelUrl.ifBlank { NodeStatusSnapshot.DEFAULT_PANEL_URL }
         }
+        return AppLanguageHelper.appendLangParam(
+            baseUrl,
+            AppLanguageHelper.resolveWebLanguage(resources.configuration)
+        )
     }
 
     private fun renderState(

@@ -386,4 +386,11 @@
     <string name="domain_routes_invalid_ip">Enter a valid IPv4 or IPv6 exit address</string>
     <string name="domain_routes_own_vpn_ip">Cannot target this network\'s own VPN IP</string>
     <string name="domain_routes_no_exit_groups">No synced exit groups available</string>
+
+    <!-- In-app language switcher -->
+    <string name="more_language_title">Language</string>
+    <string name="more_language_dialog_title">App language</string>
+    <string name="more_language_system">System default</string>
+    <string name="more_language_english">English</string>
+    <string name="more_language_russian">Русский</string>
 </resources>

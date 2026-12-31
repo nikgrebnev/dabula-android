@@ -386,4 +386,11 @@
     <string name="domain_routes_invalid_ip">Введите корректный IPv4 или IPv6 адрес выхода</string>
     <string name="domain_routes_own_vpn_ip">Нельзя указать собственный VPN IP этой сети</string>
     <string name="domain_routes_no_exit_groups">Нет доступных синхронизированных групп выходов</string>
+
+    <!-- In-app language switcher -->
+    <string name="more_language_title">Язык</string>
+    <string name="more_language_dialog_title">Язык приложения</string>
+    <string name="more_language_system">Системный</string>
+    <string name="more_language_english">English</string>
+    <string name="more_language_russian">Русский</string>
 </resources>
